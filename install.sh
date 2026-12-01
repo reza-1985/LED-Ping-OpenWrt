@@ -699,24 +699,29 @@ function injectTheme() {
 		'.lp-spark-wrap { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.07); border-radius: 12px; padding: 8px 12px; }',
 		'.lp-spark-top { display: flex; justify-content: space-between; font-size: 11px; color: #94a3b8; margin-bottom: 6px; }',
 		'.lp-spark { display: flex; align-items: flex-end; gap: 6px; height: 34px; direction: ltr; }',
-		'.lp-bar { flex: 1; border-radius: 5px 5px 2px 2px; min-height: 5px; transition: height 0.25s; opacity: 0.92; }',
-		'.lp-card { background: #ffffff; color: #0f172a; border-radius: 18px; padding: 14px 16px; margin-bottom: 14px; box-shadow: 0 6px 20px rgba(15,23,42,0.07); border: 1px solid rgba(15,23,42,0.06); }',
-		'@media (prefers-color-scheme: dark) { .lp-card { background: rgba(30,41,59,0.85); color: #f1f5f9; border-color: rgba(255,255,255,0.08); } }',
+		'.lp-bar { flex: 1; max-width: 24px; border-radius: 5px 5px 2px 2px; min-height: 5px; transition: height 0.25s; opacity: 0.92; }',
+		'.lp-wrap { --led-hex: #22c55e; --led-ambient: #22c55e44; }',
+		'.lp-card { position: relative; overflow: hidden; border-radius: 20px; padding: 16px 18px; margin-bottom: 14px; color: #f8fafc; background: radial-gradient(circle at 20% 20%, var(--led-ambient), transparent 58%), linear-gradient(145deg, #0f172a 0%, #1e293b 100%); box-shadow: 0 12px 28px rgba(15,23,42,0.22); border: 1px solid rgba(255,255,255,0.08); }',
 		'.lp-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }',
 		'.lp-card-title { font-weight: 700; font-size: 13.5px; }',
 		'.lp-card-hint { font-size: 11.5px; opacity: 0.68; }',
 		'.lp-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }',
-		'.lp-mbox { border-radius: 12px; padding: 8px 10px; background: rgba(100,116,139,0.08); text-align: center; }',
+		'.lp-mbox { border-radius: 12px; padding: 8px 10px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08); text-align: center; }',
 		'.lp-mlbl { font-size: 11px; opacity: 0.7; }',
 		'.lp-mval { font-size: 14px; font-weight: 800; margin-top: 2px; direction: ltr; }',
 		'.lp-btn-grad { padding: 7px 16px !important; border-radius: 11px !important; font-weight: 700 !important; font-size: 12.5px !important; border: none !important; color: #fff !important; background: linear-gradient(135deg, #2563eb, #7c3aed) !important; box-shadow: 0 4px 12px rgba(79,70,229,0.28); cursor: pointer; }',
 		'.lp-btn-grad:disabled { opacity: 0.6; cursor: wait; }',
 		'.lp-swatches { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }',
-		'.lp-swatch { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; border: 1px solid rgba(100,116,139,0.22); background: rgba(100,116,139,0.06); cursor: pointer; font-size: 11.5px; font-weight: 600; color: inherit; transition: transform 0.15s; }',
+		'.lp-swatch { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.06); cursor: pointer; font-size: 11.5px; font-weight: 600; color: #f8fafc; transition: transform 0.15s; }',
 		'.lp-swatch:active { transform: scale(0.94); }',
 		'.lp-sdot { width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0; }',
-		'#cbi-pol-led-main, #cbi-pol-led-rule { border-radius: 18px !important; padding: 14px 16px !important; margin-bottom: 14px !important; box-shadow: 0 6px 20px rgba(15,23,42,0.07); }',
-		'#cbi-pol-led-rule .cbi-section-node { position: relative; border: 1px solid rgba(100,116,139,0.22); border-radius: 14px; padding: 14px 14px 6px; margin-bottom: 10px; background: rgba(100,116,139,0.04); }',
+		'#cbi-pol-led-main, #cbi-pol-led-rule { border-radius: 20px !important; padding: 16px 18px !important; margin-bottom: 14px !important; color: #f8fafc !important; background: radial-gradient(circle at 20% 20%, var(--led-ambient), transparent 58%), linear-gradient(145deg, #0f172a 0%, #1e293b 100%) !important; box-shadow: 0 12px 28px rgba(15,23,42,0.22) !important; border: 1px solid rgba(255,255,255,0.08) !important; }',
+		'#cbi-pol-led-main h3, #cbi-pol-led-rule h3, .lp-wrap .cbi-value-title { color: #f8fafc !important; }',
+		'.lp-wrap .cbi-section-descr { color: #94a3b8 !important; }',
+		'.lp-wrap .cbi-section-node { background: transparent !important; border-color: rgba(255,255,255,0.08) !important; }',
+		'.lp-wrap input[type="text"], .lp-wrap select, .lp-wrap .cbi-dropdown { background: rgba(15,23,42,0.72) !important; color: #f8fafc !important; border: 1px solid rgba(255,255,255,0.16) !important; border-radius: 10px !important; }',
+		'.lp-wrap .cbi-section-create .cbi-button { color: #ffffff !important; border: none !important; background: linear-gradient(135deg, #2563eb, #7c3aed) !important; border-radius: 11px !important; padding: 7px 14px !important; font-weight: 700 !important; }',
+		'#cbi-pol-led-rule .cbi-section-node { position: relative; border: 1px solid rgba(255,255,255,0.1) !important; border-radius: 14px; padding: 14px 14px 6px; margin-bottom: 10px; background: rgba(255,255,255,0.04) !important; }',
 		'#cbi-pol-led-rule .cbi-section-remove { position: absolute; top: 10px; inset-inline-end: 10px; margin: 0; padding: 0; z-index: 5; }',
 		'#cbi-pol-led-rule .cbi-section-remove .cbi-button { padding: 3px 10px; font-size: 12px; border-radius: 8px; color: #dc2626; border: 1px solid rgba(220,38,38,0.4); background: rgba(220,38,38,0.08); }',
 		'@media (min-width: 640px) { #cbi-pol-led-rule .cbi-section-node { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-inline-end: 84px; } #cbi-pol-led-rule .cbi-value { margin-bottom: 0; } }'
@@ -831,6 +836,11 @@ function renderStatus(raw) {
 		]));
 	}
 
+	var wrapEl = document.querySelector('.lp-wrap');
+	if (wrapEl) {
+		wrapEl.style.setProperty('--led-hex', col.hex);
+		wrapEl.style.setProperty('--led-ambient', col.hex + '44');
+	}
 	return E('div', {
 		'id': 'pol-led-status-box',
 		'class': 'lp-hero',
@@ -1011,6 +1021,10 @@ return view.extend({
 			node.setAttribute('dir', isRtl ? 'rtl' : 'ltr');
 			node.style.textAlign = isRtl ? 'right' : 'left';
 			node.classList.add('lp-wrap');
+			var initColKey = ((statusRaw || '').trim().split(/\s+/)[2]) || 'blue';
+			var initCol = COLOR_META[initColKey] || COLOR_META.blue;
+			node.style.setProperty('--led-hex', initCol.hex);
+			node.style.setProperty('--led-ambient', initCol.hex + '44');
 
 			function fixCards() {
 				node.querySelectorAll('#cbi-pol-led-rule .cbi-section-remove').forEach(function(rem) {
