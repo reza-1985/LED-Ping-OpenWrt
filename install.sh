@@ -1,5 +1,5 @@
 #!/bin/sh
-# LED Ping (OpenWrt) v1.0 — Lightweight Real-Ping RGB LED Controller & Modern LuCI UI
+# LED Ping (OpenWrt) v1.1 — Lightweight Real-Ping RGB LED Controller & Modern LuCI UI
 # Target: OpenWrt 23.x / 24.x / 25.x (tested on Google WiFi Gale / AC-1304)
 # Features:
 #   - Auto-detects Pol, Passwall / Passwall2, Zirgozar, Xray, sing-box, WireGuard, OpenVPN
@@ -22,6 +22,7 @@ if [ "${1:-}" = "uninstall" ]; then
           /usr/bin/pol-led.sh \
           /usr/bin/pol-led-speedtest.sh \
           /usr/bin/pol-led-preview.sh \
+          /usr/bin/pol-led-update.sh \
           /etc/config/pol-led \
           /usr/share/luci/menu.d/luci-app-pol-led.json \
           /usr/share/rpcd/acl.d/luci-app-pol-led.json \
@@ -425,6 +426,88 @@ echo "ok"
 EOF
 chmod +x /usr/bin/pol-led-preview.sh
 
+# 3b. Create one-click GitHub updater helper (checks VERSION & installs update safely)
+cat << 'EOF' > /usr/bin/pol-led-update.sh
+#!/bin/sh
+CURRENT="1.1"
+REPO_RAW="https://raw.githubusercontent.com/reza-1985/LED-Ping-OpenWrt/main"
+TS=$(date +%s 2>/dev/null || echo 1)
+
+port_listening() {
+    hex=$(printf '%04X' "$1")
+    grep -q ":${hex} .* 0A " /proc/net/tcp /proc/net/tcp6 2>/dev/null
+}
+
+PROXY_URL=""
+if port_listening 24801; then
+    PROXY_URL="http://127.0.0.1:24801"
+else
+    for cfg in passwall passwall2; do
+        p=$(uci -q get "${cfg}.@global[0].http_port" 2>/dev/null || true)
+        if [ -n "$p" ] && [ "$p" -gt 0 ] 2>/dev/null && port_listening "$p"; then
+            PROXY_URL="http://127.0.0.1:${p}"
+            break
+        fi
+    done
+fi
+
+fetch_url() {
+    url="$1"
+    out="$2"
+    if command -v curl >/dev/null 2>&1; then
+        if [ -n "$PROXY_URL" ]; then
+            curl -fsSL --max-time 12 -x "$PROXY_URL" "$url" -o "$out" 2>/dev/null && return 0
+        fi
+        curl -fsSL --max-time 12 "$url" -o "$out" 2>/dev/null && return 0
+    fi
+    if [ -n "$PROXY_URL" ]; then
+        http_proxy="$PROXY_URL" https_proxy="$PROXY_URL" wget -q -T 12 -O "$out" "$url" 2>/dev/null && return 0
+    fi
+    wget -q -T 12 -O "$out" "$url" 2>/dev/null
+}
+
+case "${1:-check}" in
+    check)
+        tmpv="/tmp/ledping.ver"
+        if ! fetch_url "${REPO_RAW}/VERSION?t=${TS}" "$tmpv"; then
+            printf '{"current":"%s","error":"network"}\n' "$CURRENT"
+            exit 0
+        fi
+        LATEST=$(tr -d ' \r\n\t' < "$tmpv" | head -c 16)
+        rm -f "$tmpv"
+        if [ -z "$LATEST" ]; then
+            printf '{"current":"%s","error":"empty"}\n' "$CURRENT"
+            exit 0
+        fi
+        if [ "$LATEST" != "$CURRENT" ]; then
+            printf '{"current":"%s","latest":"%s","has_update":true}\n' "$CURRENT" "$LATEST"
+        else
+            printf '{"current":"%s","latest":"%s","has_update":false}\n' "$CURRENT" "$LATEST"
+        fi
+        ;;
+    apply)
+        tmps="/tmp/ledping-update.sh"
+        if ! fetch_url "${REPO_RAW}/install.sh?t=${TS}" "$tmps"; then
+            echo '{"ok":false,"error":"download"}'
+            exit 0
+        fi
+        if ! head -n 1 "$tmps" | grep -q '^#!/bin/sh' || ! sh -n "$tmps" 2>/dev/null; then
+            rm -f "$tmps"
+            echo '{"ok":false,"error":"invalid"}'
+            exit 0
+        fi
+        if sh "$tmps" >/dev/null 2>&1; then
+            rm -f "$tmps"
+            echo '{"ok":true}'
+        else
+            rm -f "$tmps"
+            echo '{"ok":false,"error":"install"}'
+        fi
+        ;;
+esac
+EOF
+chmod +x /usr/bin/pol-led-update.sh
+
 # 4. Create on-demand speed test helper (runs only when user clicks in LuCI)
 cat << 'EOF' > /usr/bin/pol-led-speedtest.sh
 #!/bin/sh
@@ -526,7 +609,8 @@ cat << 'EOF' > /usr/share/rpcd/acl.d/luci-app-pol-led.json
 			"file": {
 				"/tmp/pol-led.status": [ "read" ],
 				"/usr/bin/pol-led-speedtest.sh": [ "exec" ],
-				"/usr/bin/pol-led-preview.sh": [ "exec" ]
+				"/usr/bin/pol-led-preview.sh": [ "exec" ],
+				"/usr/bin/pol-led-update.sh": [ "exec" ]
 			}
 		},
 		"write": {
@@ -591,7 +675,14 @@ var I18N = {
 		timeoutTitle: 'قطعی یا تأخیر بالا',
 		timeoutSub: 'پاسخی از تونل دریافت نشد',
 		historyLabel: 'نمودار ۱۰ تست آخر پینگ',
-		langSwitch: 'EN'
+		langSwitch: 'EN',
+		updCheck: 'بررسی آپدیت',
+		updChecking: 'در حال بررسی...',
+		updLatest: 'به‌روز است ✓',
+		updAvail: 'آپدیت به v',
+		updInstalling: 'در حال نصب...',
+		updDone: 'آپدیت شد! بارگذاری مجدد...',
+		updErr: 'خطا در اتصال'
 	},
 	en: {
 		pageTitle: 'LED Ping',
@@ -637,7 +728,14 @@ var I18N = {
 		timeoutTitle: 'Disconnected / Timeout',
 		timeoutSub: 'No response from VPN tunnel',
 		historyLabel: 'Last 10 Ping Checks',
-		langSwitch: 'فا'
+		langSwitch: 'فا',
+		updCheck: 'Update',
+		updChecking: 'Checking...',
+		updLatest: 'Up to date ✓',
+		updAvail: 'Update v',
+		updInstalling: 'Updating...',
+		updDone: 'Updated! Reloading...',
+		updErr: 'Check failed'
 	}
 };
 
@@ -683,6 +781,8 @@ function injectTheme() {
 		'.lp-hero-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }',
 		'.lp-brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 16px; letter-spacing: -0.2px; }',
 		'.lp-brand-tag { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,0.1); color: #cbd5e1; }',
+		'.lp-upd-btn { font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; cursor: pointer; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.08); color: #e2e8f0; }',
+		'.lp-upd-btn.has-upd { border-color: #22c55e; background: rgba(34,197,94,0.22); color: #4ade80; }',
 		'.lp-head-right { display: flex; align-items: center; gap: 8px; }',
 		'.lp-vpn-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.14); color: #e2e8f0; }',
 		'.lp-vpn-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--led-hex); box-shadow: 0 0 8px var(--led-hex); }',
@@ -798,7 +898,55 @@ function renderStatus(raw) {
 		E('div', { 'class': 'lp-hero-head' }, [
 			E('div', { 'class': 'lp-brand' }, [
 				E('span', {}, t('pageTitle')),
-				E('span', { 'class': 'lp-brand-tag' }, 'v1.0')
+				(function() {
+					var ub = E('button', {
+						'type': 'button',
+						'class': 'lp-upd-btn',
+						'title': t('updCheck'),
+						'click': function() {
+							if (ub.dataset.ready === '1') {
+								ub.disabled = true;
+								ub.textContent = t('updInstalling');
+								fs.exec('/usr/bin/pol-led-update.sh', ['apply']).then(function(r) {
+									try {
+										var d = JSON.parse((r && r.stdout) || '{}');
+										if (d.ok) {
+											ub.textContent = t('updDone');
+											setTimeout(function() { window.location.reload(); }, 1200);
+											return;
+										}
+									} catch (e) {}
+									ub.disabled = false;
+									ub.textContent = t('updErr');
+								}).catch(function() { ub.disabled = false; ub.textContent = t('updErr'); });
+								return;
+							}
+							ub.disabled = true;
+							ub.textContent = t('updChecking');
+							fs.exec('/usr/bin/pol-led-update.sh', ['check']).then(function(r) {
+								ub.disabled = false;
+								try {
+									var d = JSON.parse((r && r.stdout) || '{}');
+									if (d.has_update && d.latest) {
+										ub.dataset.ready = '1';
+										ub.classList.add('has-upd');
+										ub.textContent = t('updAvail') + d.latest + ' ⬇';
+									} else if (d.latest) {
+										ub.textContent = t('updLatest');
+										setTimeout(function() { ub.textContent = 'v1.1 ↻'; }, 3000);
+									} else {
+										ub.textContent = t('updErr');
+										setTimeout(function() { ub.textContent = 'v1.1 ↻'; }, 3000);
+									}
+								} catch (e) {
+									ub.textContent = t('updErr');
+									setTimeout(function() { ub.textContent = 'v1.1 ↻'; }, 3000);
+								}
+							}).catch(function() { ub.disabled = false; ub.textContent = t('updErr'); });
+						}
+					}, 'v1.1 ↻');
+					return ub;
+				})()
 			]),
 			E('div', { 'class': 'lp-head-right' }, headRight)
 		]),
@@ -1063,7 +1211,7 @@ return view.extend({
 EOF
 
 # 9. Preserve files across OpenWrt sysupgrade (when "Keep settings" is checked)
-for f in /usr/bin/pol-led.sh /usr/bin/pol-led-speedtest.sh /usr/bin/pol-led-preview.sh /etc/init.d/pol-led /etc/config/pol-led /usr/share/luci/menu.d/luci-app-pol-led.json /usr/share/rpcd/acl.d/luci-app-pol-led.json /www/luci-static/resources/view/pol-led/settings.js; do
+for f in /usr/bin/pol-led.sh /usr/bin/pol-led-speedtest.sh /usr/bin/pol-led-preview.sh /usr/bin/pol-led-update.sh /etc/init.d/pol-led /etc/config/pol-led /usr/share/luci/menu.d/luci-app-pol-led.json /usr/share/rpcd/acl.d/luci-app-pol-led.json /www/luci-static/resources/view/pol-led/settings.js; do
     grep -qxF "$f" /etc/sysupgrade.conf 2>/dev/null || echo "$f" >> /etc/sysupgrade.conf
 done
 
@@ -1073,4 +1221,4 @@ rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache 2>/dev/null || true
 /etc/init.d/pol-led enable
 /etc/init.d/pol-led restart
 
-echo "LED Ping (OpenWrt) v1.0 installed! Refresh LuCI -> Services -> LED Ping."
+echo "LED Ping (OpenWrt) v1.1 installed! Refresh LuCI -> Services -> LED Ping."
