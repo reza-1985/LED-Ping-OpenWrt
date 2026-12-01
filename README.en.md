@@ -1,26 +1,27 @@
-# OpenWrt VPN LED
+# LED Ping (OpenWrt)
 
 [راهنمای فارسی](README.md)
 
-A super-lightweight OpenWrt background service and modern LuCI dashboard that automatically changes your router's RGB LED color based on the **real latency (ping) through your active VPN tunnel**.
+A super-lightweight OpenWrt background service and modern bilingual LuCI dashboard that automatically changes your router's RGB LED color based on the **real latency (ping) through your active VPN tunnel**.
 
 ## Features
 
-- **Universal VPN Detection:** Works out of the box with Pol, Passwall / Passwall2, Zirgozar, and any service running Xray, sing-box, V2Ray, Hysteria, Mihomo, Clash, WireGuard, or OpenVPN.
-- **Custom Ping-to-Color Rules (up to 5 rows):** Choose from 13 solid and blinking colors (Green, Cyan, Blue, Purple, Yellow, Orange, Red, White, Blinking Red/Yellow/Green/Blue, Off) and set custom millisecond thresholds right in LuCI.
-- **Lightweight Modern LuCI UI:** Live status hero card with a synchronized blinking LED orb, adaptive Light/Dark styling, zero external assets, and negligible CPU/RAM usage (< 25 KB on disk).
-- **On-Demand Speed Test:** Built-in Ping, Download, and Upload test button that runs through your active VPN tunnel only when clicked.
-- **Default Idle Color & Sysupgrade Safe:** Returns to your chosen idle color (solid blue by default) when no VPN is running, and registers itself in `/etc/sysupgrade.conf` to survive firmware upgrades.
+- **Universal VPN Auto-Detection:** Works out of the box with Pol, Passwall / Passwall2, Zirgozar, Xray, sing-box, V2Ray, Hysteria, Mihomo, Clash, WireGuard, and OpenVPN — displaying the active service badge right in LuCI.
+- **Lightweight Modern LuCI UI (FA / EN):** Live status hero card with a synchronized blinking LED orb, a 10-check mini ping sparkline bar chart, instant Persian (RTL) / English (LTR) language toggle, and adaptive Light/Dark theme support (< 30 KB total, zero external assets).
+- **Custom Ping Color Rules (Up to 5 Rows):** Pick from 13 solid and blinking colors with custom millisecond ceilings, plus an instant **Preview LED** button to test any color on the physical router for 4 seconds.
+- **Night Mode Schedule:** Automatically dim or turn off the router LED between your chosen start and end hours.
+- **On-Demand VPN Speed Test:** Measure real Ping, Download, and Upload through your active tunnel only when clicked.
+- **Sysupgrade Safe:** Registers all files in `/etc/sysupgrade.conf` to survive OpenWrt firmware upgrades when keeping settings.
 
 ## One-Line Installation
 
 SSH into your OpenWrt router and run:
 
 ```sh
-wget -O /tmp/install.sh https://raw.githubusercontent.com/reza-1985/openwrt-vpn-led/main/install.sh && sh /tmp/install.sh
+wget -O /tmp/install.sh https://raw.githubusercontent.com/reza-1985/LED-Ping-OpenWrt/main/install.sh && sh /tmp/install.sh
 ```
 
-Then refresh LuCI and open **Services → VPN LED**.
+Then refresh LuCI and open **Services → LED Ping**.
 
 ## Tested Hardware
 

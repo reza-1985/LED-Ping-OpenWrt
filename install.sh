@@ -1,7 +1,14 @@
 #!/bin/sh
-# OpenWrt VPN LED — Lightweight Real-Ping RGB LED Controller & Modern LuCI UI
+# LED Ping (OpenWrt) v1.0 — Lightweight Real-Ping RGB LED Controller & Modern LuCI UI
 # Target: OpenWrt 23.x / 24.x / 25.x (tested on Google WiFi Gale / AC-1304)
-# Supports Pol, Passwall / Passwall2, Zirgozar, Xray, sing-box, WireGuard, OpenVPN
+# Features:
+#   - Auto-detects Pol, Passwall / Passwall2, Zirgozar, Xray, sing-box, WireGuard, OpenVPN
+#   - Up to 5 custom ping-to-color rules with 13 solid & blinking colors
+#   - Synchronized blinking LED orb & lightweight modern Light/Dark LuCI theme
+#   - Built-in Persian (RTL) / English (LTR) UI language switcher
+#   - Live 10-check ping mini bar chart & active VPN service badge
+#   - Night Mode schedule (dim or turn off LED automatically at night)
+#   - Instant color preview on physical router LED + on-demand VPN speed test
 #
 # Install / Upgrade: sh install.sh
 # Uninstall:         sh install.sh uninstall
@@ -14,6 +21,7 @@ if [ "${1:-}" = "uninstall" ]; then
     rm -f /etc/init.d/pol-led \
           /usr/bin/pol-led.sh \
           /usr/bin/pol-led-speedtest.sh \
+          /usr/bin/pol-led-preview.sh \
           /etc/config/pol-led \
           /usr/share/luci/menu.d/luci-app-pol-led.json \
           /usr/share/rpcd/acl.d/luci-app-pol-led.json \
@@ -25,7 +33,7 @@ if [ "${1:-}" = "uninstall" ]; then
     fi
     rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache 2>/dev/null || true
     /etc/init.d/rpcd reload 2>/dev/null || true
-    echo "VPN LED uninstalled."
+    echo "LED Ping (OpenWrt) uninstalled."
     exit 0
 fi
 
@@ -39,6 +47,10 @@ config settings 'main'
 	option timeout '2'
 	option off_color 'blue'
 	option fail_color 'blink_red'
+	option night_enabled '0'
+	option night_start '23'
+	option night_end '7'
+	option night_brightness '0'
 	option test_url 'http://www.gstatic.com/generate_204'
 
 config rule
@@ -54,8 +66,12 @@ config rule
 	option max_ms '1000'
 EOF
 else
-    uci -q get pol-led.main.off_color >/dev/null || uci set pol-led.main.off_color='blue'
-    uci -q get pol-led.main.fail_color >/dev/null || uci set pol-led.main.fail_color='blink_red'
+    uci -q get pol-led.main.off_color >/dev/null        || uci set pol-led.main.off_color='blue'
+    uci -q get pol-led.main.fail_color >/dev/null       || uci set pol-led.main.fail_color='blink_red'
+    uci -q get pol-led.main.night_enabled >/dev/null    || uci set pol-led.main.night_enabled='0'
+    uci -q get pol-led.main.night_start >/dev/null      || uci set pol-led.main.night_start='23'
+    uci -q get pol-led.main.night_end >/dev/null        || uci set pol-led.main.night_end='7'
+    uci -q get pol-led.main.night_brightness >/dev/null || uci set pol-led.main.night_brightness='0'
     if ! uci -q get pol-led.@rule[0] >/dev/null 2>&1; then
         g_max=$(uci -q get pol-led.main.green_max || echo "200")
         p_max=$(uci -q get pol-led.main.purple_max || echo "500")
@@ -73,10 +89,10 @@ else
     uci commit pol-led
 fi
 
-# 2. Create main lightweight LED daemon with dynamic multi-color rules
+# 2. Create main lightweight LED daemon (with Night Mode, active VPN detection & 10-point history)
 cat << 'EOF' > /usr/bin/pol-led.sh
 #!/bin/sh
-# Lightweight VPN real-ping LED daemon for OpenWrt
+# LED Ping (OpenWrt) — Lightweight real-ping RGB LED daemon
 
 STATUS_FILE="/tmp/pol-led.status"
 
@@ -86,13 +102,21 @@ TIMEOUT=$(uci -q get pol-led.main.timeout || echo "2")
 BRIGHTNESS=$(uci -q get pol-led.main.brightness || echo "90")
 OFF_COLOR=$(uci -q get pol-led.main.off_color || echo "blue")
 FAIL_COLOR=$(uci -q get pol-led.main.fail_color || echo "blink_red")
+NIGHT_ENABLED=$(uci -q get pol-led.main.night_enabled || echo "0")
+NIGHT_START=$(uci -q get pol-led.main.night_start || echo "23")
+NIGHT_END=$(uci -q get pol-led.main.night_end || echo "7")
+NIGHT_BRIGHTNESS=$(uci -q get pol-led.main.night_brightness || echo "0")
 
-[ -n "$TEST_URL" ]   || TEST_URL="http://www.gstatic.com/generate_204"
-[ -n "$INTERVAL" ]   || INTERVAL=30
-[ -n "$TIMEOUT" ]    || TIMEOUT=2
-[ -n "$BRIGHTNESS" ] || BRIGHTNESS=90
-[ -n "$OFF_COLOR" ]  || OFF_COLOR="blue"
-[ -n "$FAIL_COLOR" ] || FAIL_COLOR="blink_red"
+[ -n "$TEST_URL" ]         || TEST_URL="http://www.gstatic.com/generate_204"
+[ -n "$INTERVAL" ]         || INTERVAL=30
+[ -n "$TIMEOUT" ]          || TIMEOUT=2
+[ -n "$BRIGHTNESS" ]       || BRIGHTNESS=90
+[ -n "$OFF_COLOR" ]        || OFF_COLOR="blue"
+[ -n "$FAIL_COLOR" ]       || FAIL_COLOR="blink_red"
+[ -n "$NIGHT_ENABLED" ]    || NIGHT_ENABLED=0
+[ -n "$NIGHT_START" ]      || NIGHT_START=23
+[ -n "$NIGHT_END" ]        || NIGHT_END=7
+[ -n "$NIGHT_BRIGHTNESS" ] || NIGHT_BRIGHTNESS=0
 
 # Load up to 5 dynamic rules and sort ascending by max_ms
 RULES=""
@@ -140,16 +164,40 @@ set_val() {
     [ -n "$led" ] && [ -w "$led/brightness" ] && echo "$val" > "$led/brightness" 2>/dev/null || true
 }
 
+current_brightness() {
+    if [ "$NIGHT_ENABLED" != "1" ]; then
+        echo "$BRIGHTNESS"
+        return 0
+    fi
+    hr=$(date +%H | sed 's/^0//')
+    [ -n "$hr" ] || hr=0
+    in_night=0
+    if [ "$NIGHT_START" -gt "$NIGHT_END" ]; then
+        if [ "$hr" -ge "$NIGHT_START" ] || [ "$hr" -lt "$NIGHT_END" ]; then
+            in_night=1
+        fi
+    elif [ "$NIGHT_START" -lt "$NIGHT_END" ]; then
+        if [ "$hr" -ge "$NIGHT_START" ] && [ "$hr" -lt "$NIGHT_END" ]; then
+            in_night=1
+        fi
+    fi
+    if [ "$in_night" = "1" ]; then
+        echo "$NIGHT_BRIGHTNESS"
+    else
+        echo "$BRIGHTNESS"
+    fi
+}
+
 apply_rgb() {
-    r="$1" g="$2" b="$3" blink="$4"
+    r="$1" g="$2" b="$3" blink="$4" br="$5"
 
     if [ -n "$MULTI_LED" ]; then
         set_trigger "$MULTI_LED" "none"
-        if [ "$r" -eq 0 ] && [ "$g" -eq 0 ] && [ "$b" -eq 0 ]; then
+        if [ "$br" -le 0 ] || { [ "$r" -eq 0 ] && [ "$g" -eq 0 ] && [ "$b" -eq 0 ]; }; then
             set_val "$MULTI_LED" 0
             return 0
         fi
-        set_val "$MULTI_LED" "$BRIGHTNESS"
+        set_val "$MULTI_LED" "$br"
         echo "$r $g $b" > "$MULTI_LED/multi_intensity" 2>/dev/null || true
         [ "$blink" = "1" ] && set_trigger "$MULTI_LED" "timer"
         return 0
@@ -159,9 +207,16 @@ apply_rgb() {
     set_trigger "$GREEN_LED" "none"
     set_trigger "$BLUE_LED" "none"
 
-    rv=$((BRIGHTNESS * r / 255))
-    gv=$((BRIGHTNESS * g / 255))
-    bv=$((BRIGHTNESS * b / 255))
+    if [ "$br" -le 0 ]; then
+        set_val "$RED_LED" 0
+        set_val "$GREEN_LED" 0
+        set_val "$BLUE_LED" 0
+        return 0
+    fi
+
+    rv=$((br * r / 255))
+    gv=$((br * g / 255))
+    bv=$((br * b / 255))
 
     set_val "$RED_LED" "$rv"
     set_val "$GREEN_LED" "$gv"
@@ -175,21 +230,23 @@ apply_rgb() {
 }
 
 set_color() {
-    case "$1" in
-        green)        apply_rgb 0   255 0   0 ;;
-        cyan)         apply_rgb 0   255 255 0 ;;
-        blue)         apply_rgb 0   0   255 0 ;;
-        purple)       apply_rgb 255 0   255 0 ;;
-        yellow)       apply_rgb 255 255 0   0 ;;
-        orange)       apply_rgb 255 85  0   0 ;;
-        red)          apply_rgb 255 0   0   0 ;;
-        white)        apply_rgb 255 255 255 0 ;;
-        blink_red)    apply_rgb 255 0   0   1 ;;
-        blink_yellow) apply_rgb 255 255 0   1 ;;
-        blink_green)  apply_rgb 0   255 0   1 ;;
-        blink_blue)   apply_rgb 0   0   255 1 ;;
-        off)          apply_rgb 0   0   0   0 ;;
-        *)            apply_rgb 0   0   255 0 ;;
+    col="$1"
+    br="${2:-$BRIGHTNESS}"
+    case "$col" in
+        green)        apply_rgb 0   255 0   0 "$br" ;;
+        cyan)         apply_rgb 0   255 255 0 "$br" ;;
+        blue)         apply_rgb 0   0   255 0 "$br" ;;
+        purple)       apply_rgb 255 0   255 0 "$br" ;;
+        yellow)       apply_rgb 255 255 0   0 "$br" ;;
+        orange)       apply_rgb 255 85  0   0 "$br" ;;
+        red)          apply_rgb 255 0   0   0 "$br" ;;
+        white)        apply_rgb 255 255 255 0 "$br" ;;
+        blink_red)    apply_rgb 255 0   0   1 "$br" ;;
+        blink_yellow) apply_rgb 255 255 0   1 "$br" ;;
+        blink_green)  apply_rgb 0   255 0   1 "$br" ;;
+        blink_blue)   apply_rgb 0   0   255 1 "$br" ;;
+        off)          apply_rgb 0   0   0   0 0     ;;
+        *)            apply_rgb 0   0   255 0 "$br" ;;
     esac
 }
 
@@ -198,16 +255,32 @@ port_listening() {
     grep -q ":${hex} .* 0A " /proc/net/tcp /proc/net/tcp6 2>/dev/null
 }
 
-is_vpn_active() {
+detect_active_vpn() {
     if port_listening 24801 || port_listening 24800; then
+        echo "Pol"
+        return 0
+    fi
+    if [ "$(uci -q get passwall2.@global[0].enabled || echo 0)" = "1" ] && pidof xray sing-box v2ray hysteria >/dev/null 2>&1; then
+        echo "Passwall2"
+        return 0
+    fi
+    if [ "$(uci -q get passwall.@global[0].enabled || echo 0)" = "1" ] && pidof xray sing-box v2ray hysteria >/dev/null 2>&1; then
+        echo "Passwall"
+        return 0
+    fi
+    if pgrep -f 'zirgozar' >/dev/null 2>&1 && pidof xray sing-box v2ray >/dev/null 2>&1; then
+        echo "Zirgozar"
         return 0
     fi
     if pidof xray sing-box v2ray hysteria mihomo clash >/dev/null 2>&1; then
+        echo "VPN"
         return 0
     fi
     if ip link show up 2>/dev/null | grep -Eq ': (tun|utun|singtun|wg|pol)[0-9a-zA-Z_-]*:'; then
+        echo "Tunnel"
         return 0
     fi
+    echo "None"
     return 1
 }
 
@@ -288,15 +361,26 @@ EOR
 detect_leds
 
 if [ "${1:-}" = "--blue-only" ]; then
-    set_color "$OFF_COLOR"
-    echo "disabled 0 $OFF_COLOR" > "$STATUS_FILE"
+    set_color "$OFF_COLOR" "$BRIGHTNESS"
+    echo "disabled 0 $OFF_COLOR None -" > "$STATUS_FILE"
     exit 0
 fi
 
-LAST_STATE=""
+if [ "${1:-}" = "--preview" ]; then
+    pcol="${2:-green}"
+    pbr="${3:-$BRIGHTNESS}"
+    set_color "$pcol" "$pbr"
+    exit 0
+fi
+
+LAST_SIG=""
+HISTORY=""
 
 while true; do
-    if ! is_vpn_active; then
+    BR=$(current_brightness)
+    VPN_NAME=$(detect_active_vpn || true)
+
+    if [ "$VPN_NAME" = "None" ]; then
         STATE="off_vpn"
         COLOR="$OFF_COLOR"
         ms=0
@@ -304,13 +388,21 @@ while true; do
         ms=$(measure_ping_ms)
         COLOR=$(pick_color_for_ping "$ms")
         STATE="on_${COLOR}"
+        if [ -z "$HISTORY" ]; then
+            HISTORY="$ms"
+        else
+            HISTORY="${HISTORY},${ms}"
+            HISTORY=$(echo "$HISTORY" | awk -F',' '{ s = (NF > 10 ? NF - 9 : 1); out = ""; for (i = s; i <= NF; i++) out = (out == "" ? $i : out "," $i); print out }')
+        fi
     fi
 
-    echo "${STATE} ${ms} ${COLOR}" > "$STATUS_FILE"
+    HIST_OUT="${HISTORY:--}"
+    echo "${STATE} ${ms} ${COLOR} ${VPN_NAME} ${HIST_OUT}" > "$STATUS_FILE"
 
-    if [ "$STATE" != "$LAST_STATE" ]; then
-        set_color "$COLOR"
-        LAST_STATE="$STATE"
+    SIG="${STATE}_${BR}"
+    if [ "$SIG" != "$LAST_SIG" ]; then
+        set_color "$COLOR" "$BR"
+        LAST_SIG="$SIG"
     fi
 
     sleep "$INTERVAL"
@@ -318,11 +410,24 @@ done
 EOF
 chmod +x /usr/bin/pol-led.sh
 
-# 3. Create on-demand speed test helper (runs only when user clicks in LuCI)
+# 3. Create instant LED color preview helper (4s preview, then restores active color)
+cat << 'EOF' > /usr/bin/pol-led-preview.sh
+#!/bin/sh
+col="${1:-green}"
+br="${2:-$(uci -q get pol-led.main.brightness || echo 90)}"
+/usr/bin/pol-led.sh --preview "$col" "$br"
+(
+    sleep 4
+    cur=$(awk '{print $3}' /tmp/pol-led.status 2>/dev/null || echo "blue")
+    /usr/bin/pol-led.sh --preview "$cur" "$br"
+) >/dev/null 2>&1 &
+echo "ok"
+EOF
+chmod +x /usr/bin/pol-led-preview.sh
+
+# 4. Create on-demand speed test helper (runs only when user clicks in LuCI)
 cat << 'EOF' > /usr/bin/pol-led-speedtest.sh
 #!/bin/sh
-# On-demand speed test through active VPN proxy (outputs JSON)
-
 port_listening() {
     hex=$(printf '%04X' "$1")
     grep -q ":${hex} .* 0A " /proc/net/tcp /proc/net/tcp6 2>/dev/null
@@ -359,7 +464,7 @@ printf '{"ping":%s,"download":%s,"upload":%s}\n' "$ping_ms" "$dl_mbps" "$ul_mbps
 EOF
 chmod +x /usr/bin/pol-led-speedtest.sh
 
-# 4. Create procd init service with UCI reload trigger
+# 5. Create procd init service with UCI reload trigger
 cat << 'EOF' > /etc/init.d/pol-led
 #!/bin/sh /etc/rc.common
 
@@ -392,13 +497,13 @@ reload_service() {
 EOF
 chmod +x /etc/init.d/pol-led
 
-# 5. Create LuCI menu registration (Services -> VPN LED)
+# 6. Create LuCI menu registration (Services -> LED Ping)
 mkdir -p /usr/share/luci/menu.d /usr/share/rpcd/acl.d /www/luci-static/resources/view/pol-led
 
 cat << 'EOF' > /usr/share/luci/menu.d/luci-app-pol-led.json
 {
 	"admin/services/pol-led": {
-		"title": "VPN LED",
+		"title": "LED Ping",
 		"order": 90,
 		"action": {
 			"type": "view",
@@ -411,16 +516,17 @@ cat << 'EOF' > /usr/share/luci/menu.d/luci-app-pol-led.json
 }
 EOF
 
-# 6. Create rpcd ACL permissions for LuCI
+# 7. Create rpcd ACL permissions for LuCI
 cat << 'EOF' > /usr/share/rpcd/acl.d/luci-app-pol-led.json
 {
 	"luci-app-pol-led": {
-		"description": "Grant access to VPN LED settings, status and speed test",
+		"description": "Grant access to LED Ping settings, status, preview and speed test",
 		"read": {
 			"uci": [ "pol-led" ],
 			"file": {
 				"/tmp/pol-led.status": [ "read" ],
-				"/usr/bin/pol-led-speedtest.sh": [ "exec" ]
+				"/usr/bin/pol-led-speedtest.sh": [ "exec" ],
+				"/usr/bin/pol-led-preview.sh": [ "exec" ]
 			}
 		},
 		"write": {
@@ -430,7 +536,7 @@ cat << 'EOF' > /usr/share/rpcd/acl.d/luci-app-pol-led.json
 }
 EOF
 
-# 7. Create modern, lightweight RTL LuCI view with blinking LED indicator
+# 8. Create modern bilingual (FA/EN) lightweight LuCI UI with blinking orb, sparkline, preview & night mode
 cat << 'EOF' > /www/luci-static/resources/view/pol-led/settings.js
 'use strict';
 'require view';
@@ -438,53 +544,163 @@ cat << 'EOF' > /www/luci-static/resources/view/pol-led/settings.js
 'require fs';
 'require poll';
 
-var COLOR_META = {
-	green:        { hex: '#16a34a', label: 'سبز',          blink: false },
-	cyan:         { hex: '#06b6d4', label: 'فیروزه‌ای',    blink: false },
-	blue:         { hex: '#2563eb', label: 'آبی',          blink: false },
-	purple:       { hex: '#9333ea', label: 'بنفش',         blink: false },
-	yellow:       { hex: '#eab308', label: 'زرد',          blink: false },
-	orange:       { hex: '#f97316', label: 'نارنجی',       blink: false },
-	red:          { hex: '#dc2626', label: 'قرمز',         blink: false },
-	white:        { hex: '#cbd5e1', label: 'سفید',         blink: false },
-	blink_red:    { hex: '#ef4444', label: 'قرمز چشمک‌زن', blink: true  },
-	blink_yellow: { hex: '#eab308', label: 'زرد چشمک‌زن',  blink: true  },
-	blink_green:  { hex: '#22c55e', label: 'سبز چشمک‌زن',  blink: true  },
-	blink_blue:   { hex: '#3b82f6', label: 'آبی چشمک‌زن',  blink: true  },
-	off:          { hex: '#475569', label: 'خاموش',        blink: false }
+var LANG = (window.localStorage && localStorage.getItem('ledping_lang')) || 'fa';
+
+var I18N = {
+	fa: {
+		pageTitle: 'چراغ وضعیت وی‌پی‌ان (LED Ping)',
+		pageDesc: 'کنترل خودکار رنگ ال‌ای‌دی روتر بر اساس پینگ واقعی پُل، پس‌وال، زیرگذر و سایر وی‌پی‌ان‌ها.',
+		mainSec: 'تنظیمات اصلی',
+		enabled: 'فعال‌سازی سرویس',
+		brightness: 'شدت نور چراغ (1 تا 255)',
+		interval: 'بازه زمانی بررسی (ثانیه)',
+		offColor: 'رنگ وقتی وی‌پی‌ان خاموش است',
+		failColor: 'رنگ در قطعی یا بالاتر از آخرین سقف',
+		testUrl: 'نشانی تست پینگ',
+		nightEnabled: 'فعال‌سازی حالت شب (برنامه زمانی نور)',
+		nightStart: 'ساعت شروع حالت شب (0 تا 23)',
+		nightEnd: 'ساعت پایان حالت شب (0 تا 23)',
+		nightBrightness: 'شدت نور در شب (0 = خاموش)',
+		rulesSec: 'بازه رنگ‌های پینگ (حداکثر ۵ سطر)',
+		rulesDesc: 'برای هر سطر رنگ و سقف پینگ (میلی‌ثانیه) را مشخص کنید. می‌توانید تا ۵ بازه دلخواه بسازید.',
+		addBtn: '+ افزودن رنگ و سقف جدید',
+		colorLabel: 'رنگ چراغ',
+		maxMsLabel: 'سقف پینگ (میلی‌ثانیه)',
+		maxAlert: 'حداکثر ۵ سطر رنگ می‌توانید اضافه کنید.',
+		speedHint: 'برای سنجش سرعت واقعی تونل روی دکمه بزنید.',
+		speedBtn: 'تست سرعت',
+		speedRunning: 'در حال تست...',
+		speedWait: 'در حال اندازه‌گیری پینگ، دانلود و آپلود...',
+		speedErr: 'خطا در اجرای تست سرعت.',
+		ping: 'پینگ',
+		download: 'دانلود',
+		upload: 'آپلود',
+		previewBtn: 'تست روی روتر',
+		previewDone: 'چراغ به مدت ۴ ثانیه تست شد',
+		checking: 'در حال بررسی وضعیت...',
+		connecting: 'اتصال به سرویس پایش چراغ',
+		vpnOff: 'وی‌پی‌ان خاموش است',
+		idleSub: 'حالت پیش‌فرض روتر',
+		disabled: 'سرویس غیرفعال است',
+		disabledSub: 'کنترل خودکار چراغ متوقف شده',
+		activeColor: 'رنگ فعال:',
+		blinkingSub: 'هشدار وضعیت — چشمک‌زن فعال',
+		connectedSub: 'اتصال برقرار است',
+		timeoutTitle: 'قطعی یا تأخیر بسیار بالا',
+		timeoutSub: 'پاسخی از تونل دریافت نشد',
+		historyLabel: '۱۰ تست آخر:',
+		langSwitch: 'English'
+	},
+	en: {
+		pageTitle: 'LED Ping (OpenWrt)',
+		pageDesc: 'Automatic RGB LED status indicator driven by real VPN tunnel ping (Pol, Passwall, Zirgozar & more).',
+		mainSec: 'General Settings',
+		enabled: 'Enable Service',
+		brightness: 'LED Brightness (1–255)',
+		interval: 'Check Interval (seconds)',
+		offColor: 'Idle Color (VPN Off)',
+		failColor: 'Timeout / High-Ping Color',
+		testUrl: 'Ping Test URL',
+		nightEnabled: 'Enable Night Mode Schedule',
+		nightStart: 'Night Start Hour (0–23)',
+		nightEnd: 'Night End Hour (0–23)',
+		nightBrightness: 'Night Brightness (0 = Off)',
+		rulesSec: 'Ping Color Rules (Max 5 Rows)',
+		rulesDesc: 'Choose a color and millisecond ceiling for each rule. You can add up to 5 custom rules.',
+		addBtn: '+ Add Color Rule',
+		colorLabel: 'LED Color',
+		maxMsLabel: 'Max Ping (ms)',
+		maxAlert: 'You can add a maximum of 5 color rules.',
+		speedHint: 'Click to measure real VPN tunnel speed.',
+		speedBtn: 'Speed Test',
+		speedRunning: 'Testing...',
+		speedWait: 'Measuring ping, download and upload...',
+		speedErr: 'Speed test failed.',
+		ping: 'Ping',
+		download: 'Down',
+		upload: 'Up',
+		previewBtn: 'Preview LED',
+		previewDone: 'LED previewed for 4s',
+		checking: 'Checking status...',
+		connecting: 'Connecting to LED monitor',
+		vpnOff: 'VPN is Off',
+		idleSub: 'Default router idle color',
+		disabled: 'Service Disabled',
+		disabledSub: 'Automatic LED control is paused',
+		activeColor: 'Active Color:',
+		blinkingSub: 'Alert — Blinking active',
+		connectedSub: 'VPN tunnel active',
+		timeoutTitle: 'Disconnected or Timeout',
+		timeoutSub: 'No response from VPN tunnel',
+		historyLabel: 'Last 10:',
+		langSwitch: 'فارسی'
+	}
 };
+
+function t(k) { return (I18N[LANG] && I18N[LANG][k]) || k; }
+
+var COLOR_META = {
+	green:        { hex: '#16a34a', fa: 'سبز',          en: 'Green',         blink: false },
+	cyan:         { hex: '#06b6d4', fa: 'فیروزه‌ای',    en: 'Cyan',          blink: false },
+	blue:         { hex: '#2563eb', fa: 'آبی',          en: 'Blue',          blink: false },
+	purple:       { hex: '#9333ea', fa: 'بنفش',         en: 'Purple',        blink: false },
+	yellow:       { hex: '#eab308', fa: 'زرد',          en: 'Yellow',        blink: false },
+	orange:       { hex: '#f97316', fa: 'نارنجی',       en: 'Orange',        blink: false },
+	red:          { hex: '#dc2626', fa: 'قرمز',         en: 'Red',           blink: false },
+	white:        { hex: '#cbd5e1', fa: 'سفید',         en: 'White',         blink: false },
+	blink_red:    { hex: '#ef4444', fa: 'قرمز چشمک‌زن', en: 'Blinking Red',  blink: true  },
+	blink_yellow: { hex: '#eab308', fa: 'زرد چشمک‌زن',  en: 'Blinking Yellow', blink: true },
+	blink_green:  { hex: '#22c55e', fa: 'سبز چشمک‌زن',  en: 'Blinking Green', blink: true },
+	blink_blue:   { hex: '#3b82f6', fa: 'آبی چشمک‌زن',  en: 'Blinking Blue', blink: true  },
+	off:          { hex: '#475569', fa: 'خاموش',        en: 'Off',           blink: false }
+};
+
+function colorName(key) {
+	var c = COLOR_META[key];
+	return c ? (c[LANG] || c.en) : key;
+}
 
 function addColorChoices(opt) {
 	Object.keys(COLOR_META).forEach(function(key) {
-		opt.value(key, COLOR_META[key].label);
+		opt.value(key, colorName(key));
 	});
 }
 
 function injectTheme() {
 	if (document.getElementById('vpn-led-theme')) return;
 	document.head.appendChild(E('style', { 'id': 'vpn-led-theme' }, [
-		'@keyframes vpnLedBlink { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.12; transform: scale(0.84); } }',
+		'@keyframes vpnLedBlink { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.1; transform: scale(0.82); } }',
 		'@keyframes vpnLedPulse { 0%, 100% { box-shadow: 0 0 0 0 var(--led-glow), 0 0 14px var(--led-hex); } 50% { box-shadow: 0 0 0 8px transparent, 0 0 22px var(--led-hex); } }',
-		'.vpn-led-wrap { max-width: 820px; margin: 0 auto; }',
-		'.vpn-led-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; margin-bottom: 12px; border-radius: 14px; border: 1px solid var(--led-border); background: linear-gradient(135deg, var(--led-tint), rgba(127,127,127,0.05)); backdrop-filter: blur(6px); }',
+		'.vpn-led-wrap { max-width: 840px; margin: 0 auto; }',
+		'.vpn-led-topbar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-bottom: 10px; }',
+		'.vpn-led-langbtn { padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; border: 1px solid rgba(127,127,127,0.3); background: rgba(127,127,127,0.08); color: inherit; }',
+		'.vpn-led-hero { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; margin-bottom: 12px; border-radius: 14px; border: 1px solid var(--led-border); background: linear-gradient(135deg, var(--led-tint), rgba(127,127,127,0.04)); }',
+		'.vpn-led-hero-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }',
 		'.vpn-led-hero-main { display: flex; align-items: center; gap: 12px; }',
 		'.vpn-led-orb { width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0; background: var(--led-hex); box-shadow: 0 0 12px var(--led-hex); }',
-		'.vpn-led-orb.is-blinking { animation: vpnLedBlink 0.9s ease-in-out infinite; }',
+		'.vpn-led-orb.is-blinking { animation: vpnLedBlink 0.85s ease-in-out infinite; }',
 		'.vpn-led-orb.is-solid { animation: vpnLedPulse 2.6s ease-in-out infinite; }',
 		'.vpn-led-title { font-weight: 700; font-size: 14px; }',
 		'.vpn-led-sub { font-size: 12px; opacity: 0.78; margin-top: 2px; }',
-		'.vpn-led-pill { padding: 4px 11px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--led-tint); border: 1px solid var(--led-border); color: var(--led-hex); direction: ltr; }',
-		'.vpn-led-speed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; margin-bottom: 16px; border-radius: 14px; border: 1px solid rgba(127,127,127,0.22); background: rgba(127,127,127,0.05); }',
-		'.vpn-led-metrics { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }',
+		'.vpn-led-badges { display: flex; align-items: center; gap: 6px; }',
+		'.vpn-led-pill { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--led-tint); border: 1px solid var(--led-border); color: var(--led-hex); direction: ltr; }',
+		'.vpn-led-vpn { padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: rgba(127,127,127,0.12); }',
+		'.vpn-led-spark-row { display: flex; align-items: flex-end; gap: 8px; padding-top: 6px; border-top: 1px dashed rgba(127,127,127,0.2); }',
+		'.vpn-led-spark-lbl { font-size: 11px; opacity: 0.7; white-space: nowrap; }',
+		'.vpn-led-spark { display: flex; align-items: flex-end; gap: 4px; height: 26px; flex: 1; direction: ltr; }',
+		'.vpn-led-bar { flex: 1; max-width: 18px; border-radius: 3px 3px 1px 1px; min-height: 4px; transition: height 0.25s; }',
+		'.vpn-led-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; margin-bottom: 14px; border-radius: 14px; border: 1px solid rgba(127,127,127,0.22); background: rgba(127,127,127,0.05); }',
+		'.vpn-led-metrics { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; align-items: center; }',
 		'.vpn-led-metric { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 10px; background: rgba(127,127,127,0.08); font-size: 12.5px; font-weight: 600; }',
-		'.vpn-led-btn { padding: 7px 16px !important; border-radius: 10px !important; font-weight: 600 !important; border: none !important; color: #fff !important; background: linear-gradient(135deg, #2563eb, #4f46e5) !important; box-shadow: 0 2px 8px rgba(37,99,235,0.28); cursor: pointer; }',
+		'.vpn-led-btn { padding: 7px 14px !important; border-radius: 10px !important; font-weight: 600 !important; border: none !important; color: #fff !important; background: linear-gradient(135deg, #2563eb, #4f46e5) !important; box-shadow: 0 2px 8px rgba(37,99,235,0.25); cursor: pointer; }',
 		'.vpn-led-btn:disabled { opacity: 0.6; cursor: wait; }',
+		'.vpn-led-btn-sec { padding: 6px 12px !important; border-radius: 10px !important; font-weight: 600 !important; border: 1px solid rgba(127,127,127,0.3) !important; background: rgba(127,127,127,0.1) !important; cursor: pointer; }',
+		'.vpn-led-prev-sel { padding: 5px 10px; border-radius: 8px; border: 1px solid rgba(127,127,127,0.3); background: transparent; color: inherit; font-size: 12.5px; }',
 		'#cbi-pol-led-main, #cbi-pol-led-rule { border-radius: 14px; padding: 14px; margin-bottom: 14px; border: 1px solid rgba(127,127,127,0.18); background: rgba(127,127,127,0.03); }',
 		'#cbi-pol-led-rule .cbi-section-node { position: relative; border: 1px solid rgba(127,127,127,0.24); border-radius: 12px; padding: 14px 14px 6px; margin-bottom: 10px; background: rgba(127,127,127,0.04); }',
-		'#cbi-pol-led-rule .cbi-section-remove { position: absolute; top: 10px; left: 10px; margin: 0; padding: 0; z-index: 5; }',
+		'#cbi-pol-led-rule .cbi-section-remove { position: absolute; top: 10px; inset-inline-end: 10px; margin: 0; padding: 0; z-index: 5; }',
 		'#cbi-pol-led-rule .cbi-section-remove .cbi-button { padding: 3px 10px; font-size: 12px; border-radius: 8px; color: #dc2626; border: 1px solid rgba(220,38,38,0.4); background: rgba(220,38,38,0.08); }',
-		'#cbi-pol-led-rule .cbi-value-title { width: auto; min-width: 130px; text-align: right; }',
-		'@media (min-width: 640px) { #cbi-pol-led-rule .cbi-section-node { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-left: 84px; } #cbi-pol-led-rule .cbi-value { margin-bottom: 0; } }'
+		'@media (min-width: 640px) { #cbi-pol-led-rule .cbi-section-node { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-inline-end: 84px; } #cbi-pol-led-rule .cbi-value { margin-bottom: 0; } }'
 	].join('\n')));
 }
 
@@ -493,93 +709,146 @@ function renderStatus(raw) {
 	var state = parts[0] || 'unknown';
 	var ms = parseInt(parts[1], 10);
 	var colKey = parts[2] || 'blue';
-	var col = COLOR_META[colKey] || { hex: '#64748b', label: 'نامشخص', blink: false };
+	var vpnName = parts[3] || 'None';
+	var histStr = parts[4] || '-';
+	var col = COLOR_META[colKey] || { hex: '#64748b', fa: 'نامشخص', en: 'Unknown', blink: false };
 
-	var title = 'در حال بررسی وضعیت...';
-	var sub = 'اتصال به سرویس پایش چراغ';
+	var title = t('checking');
+	var sub = t('connecting');
 	var pill = '---';
 
 	if (state === 'off_vpn') {
-		title = col.label + ' — وی‌پی‌ان خاموش است';
-		sub = 'حالت پیش‌فرض روتر';
+		title = colorName(colKey) + ' — ' + t('vpnOff');
+		sub = t('idleSub');
 		pill = 'OFF';
 	} else if (state === 'disabled') {
-		title = col.label + ' — سرویس غیرفعال است';
-		sub = 'کنترل خودکار چراغ متوقف شده';
+		title = colorName(colKey) + ' — ' + t('disabled');
+		sub = t('disabledSub');
 		pill = 'OFF';
 	} else if (state.indexOf('on_') === 0) {
 		if (!isNaN(ms) && ms > 0 && ms < 9999) {
-			title = 'رنگ فعال: ' + col.label;
-			sub = col.blink ? 'هشدار وضعیت — چشمک‌زن فعال' : 'اتصال وی‌پی‌ان برقرار است';
+			title = t('activeColor') + ' ' + colorName(colKey);
+			sub = col.blink ? t('blinkingSub') : t('connectedSub');
 			pill = ms + ' ms';
 		} else {
-			title = col.label + ' — قطعی یا تأخیر بسیار بالا';
-			sub = 'پاسخی از تونل دریافت نشد';
+			title = colorName(colKey) + ' — ' + t('timeoutTitle');
+			sub = t('timeoutSub');
 			pill = 'TIMEOUT';
 		}
 	}
 
 	var orbCls = 'vpn-led-orb ' + (col.blink ? 'is-blinking' : (colKey === 'off' ? '' : 'is-solid'));
+	var badges = [];
+	if (vpnName && vpnName !== 'None') {
+		badges.push(E('span', { 'class': 'vpn-led-vpn' }, vpnName));
+	}
+	badges.push(E('span', { 'class': 'vpn-led-pill' }, pill));
+
+	var children = [
+		E('div', { 'class': 'vpn-led-hero-top' }, [
+			E('div', { 'class': 'vpn-led-hero-main' }, [
+				E('span', { 'class': orbCls }),
+				E('div', {}, [
+					E('div', { 'class': 'vpn-led-title' }, title),
+					E('div', { 'class': 'vpn-led-sub' }, sub)
+				])
+			]),
+			E('div', { 'class': 'vpn-led-badges' }, badges)
+		])
+	];
+
+	if (histStr && histStr !== '-') {
+		var vals = histStr.split(',').map(function(v) { return parseInt(v, 10) || 0; });
+		var bars = vals.map(function(v) {
+			var capped = v >= 9999 ? 1000 : Math.min(Math.max(v, 40), 1000);
+			var pct = Math.max(15, Math.round((capped / 1000) * 100));
+			var barColor = v >= 9999 ? '#ef4444' : (v < 200 ? '#16a34a' : (v < 500 ? '#9333ea' : '#dc2626'));
+			return E('div', {
+				'class': 'vpn-led-bar',
+				'title': v >= 9999 ? 'Timeout' : (v + ' ms'),
+				'style': 'height:' + pct + '%;background:' + barColor + ';'
+			});
+		});
+		children.push(E('div', { 'class': 'vpn-led-spark-row' }, [
+			E('span', { 'class': 'vpn-led-spark-lbl' }, t('historyLabel')),
+			E('div', { 'class': 'vpn-led-spark' }, bars)
+		]));
+	}
 
 	return E('div', {
 		'id': 'pol-led-status-box',
 		'class': 'vpn-led-hero',
 		'style': '--led-hex:' + col.hex + ';--led-glow:' + col.hex + '55;--led-border:' + col.hex + '44;--led-tint:' + col.hex + '14;'
-	}, [
-		E('div', { 'class': 'vpn-led-hero-main' }, [
-			E('span', { 'class': orbCls }),
-			E('div', {}, [
-				E('div', { 'class': 'vpn-led-title' }, title),
-				E('div', { 'class': 'vpn-led-sub' }, sub)
-			])
-		]),
-		E('span', { 'class': 'vpn-led-pill' }, pill)
-	]);
+	}, children);
 }
 
-function buildSpeedTestBox() {
+function buildToolsBox() {
 	var resultEl = E('div', { 'id': 'pol-led-speed-result', 'class': 'vpn-led-metrics' },
-		E('span', { 'style': 'font-size:12.5px;opacity:0.8;' }, 'برای سنجش سرعت واقعی تونل روی دکمه بزنید.')
+		E('span', { 'style': 'font-size:12.5px;opacity:0.8;' }, t('speedHint'))
 	);
 
-	var btn = E('button', {
+	var speedBtn = E('button', {
 		'type': 'button',
 		'class': 'cbi-button vpn-led-btn',
 		'click': function() {
-			btn.disabled = true;
-			btn.textContent = 'در حال تست...';
+			speedBtn.disabled = true;
+			speedBtn.textContent = t('speedRunning');
 			resultEl.innerHTML = '';
-			resultEl.appendChild(E('span', { 'style': 'font-size:12.5px;opacity:0.85;' }, 'در حال اندازه‌گیری پینگ، دانلود و آپلود...'));
+			resultEl.appendChild(E('span', { 'style': 'font-size:12.5px;opacity:0.85;' }, t('speedWait')));
 
 			fs.exec('/usr/bin/pol-led-speedtest.sh').then(function(res) {
-				btn.disabled = false;
-				btn.textContent = 'تست سرعت';
+				speedBtn.disabled = false;
+				speedBtn.textContent = t('speedBtn');
 				if (!res || res.code !== 0 || !res.stdout) {
-					resultEl.textContent = 'خطا در اجرای تست سرعت.';
+					resultEl.textContent = t('speedErr');
 					return;
 				}
 				try {
 					var data = JSON.parse(res.stdout);
-					if (data.error) {
-						resultEl.textContent = 'خطا: ' + data.error;
-						return;
-					}
+					if (data.error) { resultEl.textContent = data.error; return; }
 					resultEl.innerHTML = '';
-					resultEl.appendChild(E('span', { 'class': 'vpn-led-metric' }, 'پینگ: ' + data.ping + ' ms'));
-					resultEl.appendChild(E('span', { 'class': 'vpn-led-metric', 'style': 'color:#16a34a;' }, 'دانلود: ' + data.download + ' Mbps'));
-					resultEl.appendChild(E('span', { 'class': 'vpn-led-metric', 'style': 'color:#2563eb;' }, 'آپلود: ' + data.upload + ' Mbps'));
+					resultEl.appendChild(E('span', { 'class': 'vpn-led-metric' }, t('ping') + ': ' + data.ping + ' ms'));
+					resultEl.appendChild(E('span', { 'class': 'vpn-led-metric', 'style': 'color:#16a34a;' }, t('download') + ': ' + data.download + ' Mbps'));
+					resultEl.appendChild(E('span', { 'class': 'vpn-led-metric', 'style': 'color:#2563eb;' }, t('upload') + ': ' + data.upload + ' Mbps'));
 				} catch (e) {
-					resultEl.textContent = 'خطا در خواندن نتیجه تست.';
+					resultEl.textContent = t('speedErr');
 				}
 			}).catch(function() {
-				btn.disabled = false;
-				btn.textContent = 'تست سرعت';
-				resultEl.textContent = 'خطا در ارتباط با روتر.';
+				speedBtn.disabled = false;
+				speedBtn.textContent = t('speedBtn');
+				resultEl.textContent = t('speedErr');
 			});
 		}
-	}, 'تست سرعت');
+	}, t('speedBtn'));
 
-	return E('div', { 'id': 'pol-led-speed-box', 'class': 'vpn-led-speed' }, [ resultEl, btn ]);
+	var prevSelect = E('select', { 'class': 'vpn-led-prev-sel' },
+		Object.keys(COLOR_META).map(function(k) { return E('option', { 'value': k }, colorName(k)); })
+	);
+
+	var prevBtn = E('button', {
+		'type': 'button',
+		'class': 'cbi-button vpn-led-btn-sec',
+		'click': function() {
+			var chosen = prevSelect.value;
+			prevBtn.disabled = true;
+			fs.exec('/usr/bin/pol-led-preview.sh', [chosen]).then(function() {
+				prevBtn.textContent = t('previewDone');
+				setTimeout(function() {
+					prevBtn.disabled = false;
+					prevBtn.textContent = t('previewBtn');
+				}, 2500);
+			}).catch(function() {
+				prevBtn.disabled = false;
+			});
+		}
+	}, t('previewBtn'));
+
+	return E('div', { 'class': 'vpn-led-tools' }, [
+		resultEl,
+		E('div', { 'style': 'display:flex;flex-wrap:wrap;align-items:center;gap:8px;' }, [
+			prevSelect, prevBtn, speedBtn
+		])
+	]);
 }
 
 return view.extend({
@@ -592,51 +861,68 @@ return view.extend({
 
 		injectTheme();
 
-		m = new form.Map('pol-led', 'چراغ وضعیت وی‌پی‌ان (VPN LED)',
-			'کنترل خودکار رنگ ال‌ای‌دی روتر بر اساس پینگ واقعی سرویس‌های پُل، پس‌وال، زیرگذر و سایر وی‌پی‌ان‌ها.');
+		m = new form.Map('pol-led', t('pageTitle'), t('pageDesc'));
 
-		s = m.section(form.NamedSection, 'main', 'settings', 'تنظیمات اصلی');
+		s = m.section(form.NamedSection, 'main', 'settings', t('mainSec'));
 		s.anonymous = true;
 		s.addremove = false;
 
-		o = s.option(form.Flag, 'enabled', 'فعال‌سازی سرویس');
+		o = s.option(form.Flag, 'enabled', t('enabled'));
 		o.default = '1';
 		o.rmempty = false;
 
-		o = s.option(form.Value, 'brightness', 'شدت نور چراغ (1 تا 255)');
+		o = s.option(form.Value, 'brightness', t('brightness'));
 		o.datatype = 'range(1,255)';
 		o.default = '90';
 		o.rmempty = false;
 
-		o = s.option(form.Value, 'interval', 'بازه زمانی بررسی (ثانیه)');
+		o = s.option(form.Value, 'interval', t('interval'));
 		o.datatype = 'range(3,300)';
 		o.default = '30';
 		o.rmempty = false;
 
-		o = s.option(form.ListValue, 'off_color', 'رنگ وقتی وی‌پی‌ان خاموش است');
+		o = s.option(form.ListValue, 'off_color', t('offColor'));
 		addColorChoices(o);
 		o.default = 'blue';
 
-		o = s.option(form.ListValue, 'fail_color', 'رنگ در قطعی یا بالاتر از آخرین سقف');
+		o = s.option(form.ListValue, 'fail_color', t('failColor'));
 		addColorChoices(o);
 		o.default = 'blink_red';
 
-		o = s.option(form.Value, 'test_url', 'نشانی تست پینگ');
+		o = s.option(form.Flag, 'night_enabled', t('nightEnabled'));
+		o.default = '0';
+		o.rmempty = false;
+
+		o = s.option(form.Value, 'night_start', t('nightStart'));
+		o.datatype = 'range(0,23)';
+		o.default = '23';
+		o.depends('night_enabled', '1');
+
+		o = s.option(form.Value, 'night_end', t('nightEnd'));
+		o.datatype = 'range(0,23)';
+		o.default = '7';
+		o.depends('night_enabled', '1');
+
+		o = s.option(form.Value, 'night_brightness', t('nightBrightness'));
+		o.datatype = 'range(0,255)';
+		o.default = '0';
+		o.depends('night_enabled', '1');
+
+		o = s.option(form.Value, 'test_url', t('testUrl'));
 		o.default = 'http://www.gstatic.com/generate_204';
 		o.rmempty = false;
 
-		s2 = m.section(form.TypedSection, 'rule', 'بازه رنگ‌های پینگ (حداکثر ۵ سطر)',
-			'برای هر سطر، اول رنگ و زیر آن سقف پینگ (میلی‌ثانیه) را مشخص کنید. با دکمه افزودن می‌توانید تا ۵ بازه دلخواه بسازید.');
+		s2 = m.section(form.TypedSection, 'rule', t('rulesSec'), t('rulesDesc'));
 		s2.anonymous = true;
 		s2.addremove = true;
 		s2.maxrows = 5;
-		s2.addbtntitle = '+ افزودن رنگ و سقف جدید';
+		s2.addbtntitle = t('addBtn');
 
-		o = s2.option(form.ListValue, 'color', 'رنگ چراغ');
+		o = s2.option(form.ListValue, 'color', t('colorLabel'));
 		addColorChoices(o);
 		o.default = 'green';
 
-		o = s2.option(form.Value, 'max_ms', 'سقف پینگ (میلی‌ثانیه)');
+		o = s2.option(form.Value, 'max_ms', t('maxMsLabel'));
 		o.datatype = 'uinteger';
 		o.default = '200';
 		o.rmempty = false;
@@ -651,9 +937,23 @@ return view.extend({
 		}, 5);
 
 		return m.render().then(function(node) {
-			node.setAttribute('dir', 'rtl');
-			node.style.textAlign = 'right';
+			var isRtl = (LANG === 'fa');
+			node.setAttribute('dir', isRtl ? 'rtl' : 'ltr');
+			node.style.textAlign = isRtl ? 'right' : 'left';
 			node.classList.add('vpn-led-wrap');
+
+			var topBar = E('div', { 'class': 'vpn-led-topbar' }, [
+				E('button', {
+					'type': 'button',
+					'class': 'vpn-led-langbtn',
+					'click': function() {
+						if (window.localStorage) {
+							localStorage.setItem('ledping_lang', LANG === 'fa' ? 'en' : 'fa');
+						}
+						window.location.reload();
+					}
+				}, t('langSwitch'))
+			]);
 
 			function fixCards() {
 				node.querySelectorAll('#cbi-pol-led-rule .cbi-section-remove').forEach(function(rem) {
@@ -672,20 +972,21 @@ return view.extend({
 						e.preventDefault();
 						e.stopPropagation();
 						e.stopImmediatePropagation();
-						alert('حداکثر ۵ سطر رنگ می‌توانید اضافه کنید.');
+						alert(t('maxAlert'));
 						return false;
 					}
 				}
 			}, true);
 
 			var box = renderStatus(statusRaw);
-			var speedBox = buildSpeedTestBox();
-			if (node.firstChild) {
-				node.insertBefore(speedBox, node.firstChild.nextSibling);
-				node.insertBefore(box, speedBox);
+			var toolsBox = buildToolsBox();
+			node.insertBefore(topBar, node.firstChild);
+			if (topBar.nextSibling && topBar.nextSibling.nextSibling) {
+				node.insertBefore(toolsBox, topBar.nextSibling.nextSibling);
+				node.insertBefore(box, toolsBox);
 			} else {
 				node.appendChild(box);
-				node.appendChild(speedBox);
+				node.appendChild(toolsBox);
 			}
 			return node;
 		});
@@ -693,15 +994,15 @@ return view.extend({
 });
 EOF
 
-# 8. Preserve files across OpenWrt sysupgrade (when "Keep settings" is checked)
-for f in /usr/bin/pol-led.sh /usr/bin/pol-led-speedtest.sh /etc/init.d/pol-led /etc/config/pol-led /usr/share/luci/menu.d/luci-app-pol-led.json /usr/share/rpcd/acl.d/luci-app-pol-led.json /www/luci-static/resources/view/pol-led/settings.js; do
+# 9. Preserve files across OpenWrt sysupgrade (when "Keep settings" is checked)
+for f in /usr/bin/pol-led.sh /usr/bin/pol-led-speedtest.sh /usr/bin/pol-led-preview.sh /etc/init.d/pol-led /etc/config/pol-led /usr/share/luci/menu.d/luci-app-pol-led.json /usr/share/rpcd/acl.d/luci-app-pol-led.json /www/luci-static/resources/view/pol-led/settings.js; do
     grep -qxF "$f" /etc/sysupgrade.conf 2>/dev/null || echo "$f" >> /etc/sysupgrade.conf
 done
 
-# 9. Clear LuCI cache, reload rpcd, enable and restart pol-led
+# 10. Clear LuCI cache, reload rpcd, enable and restart pol-led
 rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache 2>/dev/null || true
 /etc/init.d/rpcd reload 2>/dev/null || true
 /etc/init.d/pol-led enable
 /etc/init.d/pol-led restart
 
-echo "OpenWrt VPN LED installed! Refresh LuCI -> Services -> VPN LED."
+echo "LED Ping (OpenWrt) v1.0 installed! Refresh LuCI -> Services -> LED Ping."
