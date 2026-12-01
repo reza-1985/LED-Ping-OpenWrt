@@ -545,11 +545,24 @@ cat << 'EOF' > /www/luci-static/resources/view/pol-led/settings.js
 'require poll';
 
 var LANG = (window.localStorage && localStorage.getItem('ledping_lang')) || 'fa';
+var THEME = (window.localStorage && localStorage.getItem('ledping_theme')) || 'auto';
+var ACTIVE_TAB = (window.localStorage && localStorage.getItem('ledping_tab')) || 'home';
 
 var I18N = {
 	fa: {
-		pageTitle: 'چراغ وضعیت وی‌پی‌ان',
-		pageDesc: 'پایش زنده پینگ تونل و کنترل هوشمند رنگ چراغ روتر',
+		pageTitle: 'LED Ping',
+		version: 'نسخه ۱٫۰',
+		pageDesc: 'مدیریت هوشمند چراغ وضعیت وی‌پی‌ان در روتر شما',
+		tabHome: 'خانه',
+		tabSettings: 'تنظیمات',
+		tabRules: 'بازه‌های رنگ',
+		statusTitle: 'وضعیت',
+		connected: 'متصل',
+		disconnected: 'خاموش',
+		timeoutBadge: 'قطعی',
+		lblVpn: 'سرویس فعال',
+		lblPing: 'پینگ واقعی',
+		lblColor: 'رنگ چراغ',
 		mainSec: 'تنظیمات اصلی',
 		enabled: 'فعال‌سازی سرویس',
 		brightness: 'شدت نور چراغ (1 تا 255)',
@@ -562,16 +575,16 @@ var I18N = {
 		nightEnd: 'ساعت پایان حالت شب (0 تا 23)',
 		nightBrightness: 'شدت نور در شب (0 = خاموش)',
 		rulesSec: 'بازه رنگ‌های پینگ (حداکثر ۵ سطر)',
-		rulesDesc: 'برای هر سطر رنگ و سقف پینگ (میلی‌ثانیه) را مشخص کنید. می‌توانید تا ۵ بازه دلخواه بسازید.',
+		rulesDesc: 'برای هر سطر رنگ و سقف پینگ (میلی‌ثانیه) را مشخص کنید (حداکثر ۵ بازه).',
 		addBtn: '+ افزودن رنگ و سقف جدید',
 		colorLabel: 'رنگ چراغ',
 		maxMsLabel: 'سقف پینگ (میلی‌ثانیه)',
 		maxAlert: 'حداکثر ۵ سطر رنگ می‌توانید اضافه کنید.',
 		speedTitle: 'تست سرعت تونل',
-		speedHint: 'آماده اندازه‌گیری پینگ، دانلود و آپلود واقعی',
+		speedHint: 'سنجش پینگ، دانلود و آپلود واقعی از داخل وی‌پی‌ان',
 		speedBtn: 'شروع تست',
 		speedRunning: 'در حال تست...',
-		speedWait: 'در حال سنجش سرعت از داخل تونل...',
+		speedWait: 'در حال اندازه‌گیری...',
 		speedErr: 'خطا در اجرای تست سرعت.',
 		ping: 'پینگ',
 		download: 'دانلود',
@@ -579,23 +592,23 @@ var I18N = {
 		previewTitle: 'تست فوری رنگ روی روتر',
 		previewHint: 'روی هر رنگ بزنید تا ۴ ثانیه روی روتر روشن شود',
 		previewDone: 'در حال نمایش روی روتر (۴ ثانیه)...',
-		checking: 'در حال بررسی...',
-		connecting: 'اتصال به سرویس پایش چراغ',
-		vpnOff: 'وی‌پی‌ان خاموش است',
-		idleSub: 'حالت پیش‌فرض روتر',
-		disabled: 'سرویس غیرفعال است',
-		disabledSub: 'کنترل خودکار چراغ متوقف شده',
-		activeColor: 'رنگ فعال:',
-		blinkingSub: 'هشدار وضعیت — چشمک‌زن فعال',
-		connectedSub: 'اتصال تونل برقرار است',
-		timeoutTitle: 'قطعی یا تأخیر بالا',
-		timeoutSub: 'پاسخی از تونل دریافت نشد',
 		historyLabel: 'نمودار ۱۰ تست آخر پینگ',
-		langSwitch: 'EN'
+		none: 'خاموش'
 	},
 	en: {
 		pageTitle: 'LED Ping',
-		pageDesc: 'Live VPN tunnel ping monitor & smart RGB LED controller',
+		version: 'Version 1.0',
+		pageDesc: 'Smart RGB LED VPN ping monitor for your OpenWrt router',
+		tabHome: 'Home',
+		tabSettings: 'Settings',
+		tabRules: 'Color Rules',
+		statusTitle: 'Status',
+		connected: 'Connected',
+		disconnected: 'Idle',
+		timeoutBadge: 'Timeout',
+		lblVpn: 'Active Service',
+		lblPing: 'Real Ping',
+		lblColor: 'LED Color',
 		mainSec: 'General Settings',
 		enabled: 'Enable Service',
 		brightness: 'LED Brightness (1–255)',
@@ -608,36 +621,25 @@ var I18N = {
 		nightEnd: 'Night End Hour (0–23)',
 		nightBrightness: 'Night Brightness (0 = Off)',
 		rulesSec: 'Ping Color Rules (Max 5 Rows)',
-		rulesDesc: 'Choose a color and millisecond ceiling for each rule (up to 5 rules).',
+		rulesDesc: 'Pick a color and millisecond ceiling for each rule (max 5 rows).',
 		addBtn: '+ Add Color Rule',
 		colorLabel: 'LED Color',
 		maxMsLabel: 'Max Ping (ms)',
 		maxAlert: 'You can add a maximum of 5 color rules.',
 		speedTitle: 'VPN Speed Test',
-		speedHint: 'Ready to measure real tunnel ping, download & upload',
+		speedHint: 'Measure real ping, download and upload through VPN',
 		speedBtn: 'Run Test',
 		speedRunning: 'Testing...',
-		speedWait: 'Measuring speed through VPN tunnel...',
+		speedWait: 'Measuring speed...',
 		speedErr: 'Speed test failed.',
 		ping: 'Ping',
 		download: 'Down',
 		upload: 'Up',
 		previewTitle: 'Instant Router LED Preview',
-		previewHint: 'Tap any swatch to light up the router for 4 seconds',
+		previewHint: 'Tap any color to light up your router for 4 seconds',
 		previewDone: 'Previewing on router (4s)...',
-		checking: 'Checking...',
-		connecting: 'Connecting to LED monitor',
-		vpnOff: 'VPN is Off',
-		idleSub: 'Default router idle color',
-		disabled: 'Service Disabled',
-		disabledSub: 'Automatic LED control is paused',
-		activeColor: 'Active:',
-		blinkingSub: 'Alert — Blinking active',
-		connectedSub: 'VPN tunnel active',
-		timeoutTitle: 'Disconnected / Timeout',
-		timeoutSub: 'No response from VPN tunnel',
 		historyLabel: 'Last 10 Ping Checks',
-		langSwitch: 'فا'
+		none: 'Off'
 	}
 };
 
@@ -656,7 +658,7 @@ var COLOR_META = {
 	blink_yellow: { hex: '#eab308', fa: 'زرد چشمک‌زن',  en: 'Blinking Yellow', blink: true  },
 	blink_green:  { hex: '#22c55e', fa: 'سبز چشمک‌زن',  en: 'Blinking Green',  blink: true  },
 	blink_blue:   { hex: '#3b82f6', fa: 'آبی چشمک‌زن',  en: 'Blinking Blue',   blink: true  },
-	off:          { hex: '#475569', fa: 'خاموش',        en: 'Off',             blink: false }
+	off:          { hex: '#64748b', fa: 'خاموش',        en: 'Off',             blink: false }
 };
 
 var PREVIEW_KEYS = ['green', 'cyan', 'blue', 'purple', 'yellow', 'orange', 'red', 'white', 'blink_red'];
@@ -672,72 +674,95 @@ function addColorChoices(opt) {
 	});
 }
 
+function resolvedTheme() {
+	if (THEME === 'auto') {
+		return (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
+	}
+	return THEME;
+}
+
 function injectTheme() {
 	if (document.getElementById('vpn-led-theme')) return;
 	document.head.appendChild(E('style', { 'id': 'vpn-led-theme' }, [
-		'@keyframes lpBlink { 0%, 100% { opacity: 1; filter: drop-shadow(0 0 8px var(--led-hex)); } 50% { opacity: 0.14; filter: drop-shadow(0 0 1px var(--led-hex)); } }',
-		'@keyframes lpGlow { 0%, 100% { opacity: 0.92; filter: drop-shadow(0 0 6px var(--led-hex)); } 50% { opacity: 1; filter: drop-shadow(0 0 14px var(--led-hex)); } }',
-		'.lp-wrap { max-width: 820px; margin: 0 auto; }',
-		'.lp-wrap > h2, .lp-wrap > .cbi-map-descr { display: none !important; }',
-		'.lp-hero { position: relative; overflow: hidden; border-radius: 20px; padding: 18px 18px 16px; margin-bottom: 14px; color: #f8fafc; background: radial-gradient(circle at 20% 20%, var(--led-ambient), transparent 58%), linear-gradient(145deg, #0f172a 0%, #1e293b 100%); box-shadow: 0 12px 28px rgba(15,23,42,0.22); border: 1px solid rgba(255,255,255,0.08); }',
-		'.lp-hero-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }',
-		'.lp-brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 16px; letter-spacing: -0.2px; }',
-		'.lp-brand-tag { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,0.1); color: #cbd5e1; }',
-		'.lp-head-right { display: flex; align-items: center; gap: 8px; }',
-		'.lp-vpn-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.14); color: #e2e8f0; }',
-		'.lp-vpn-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--led-hex); box-shadow: 0 0 8px var(--led-hex); }',
-		'.lp-lang { padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; cursor: pointer; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.08); color: #f8fafc; }',
-		'.lp-hero-body { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }',
-		'.lp-puck-box { flex-shrink: 0; width: 76px; height: 76px; display: flex; align-items: center; justify-content: center; border-radius: 18px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08); }',
+		'@keyframes lpBlink { 0%, 100% { opacity: 1; filter: drop-shadow(0 0 9px var(--led-hex)); } 50% { opacity: 0.12; filter: drop-shadow(0 0 1px var(--led-hex)); } }',
+		'@keyframes lpGlow { 0%, 100% { opacity: 0.9; filter: drop-shadow(0 0 6px var(--led-hex)); } 50% { opacity: 1; filter: drop-shadow(0 0 14px var(--led-hex)); } }',
+		'.lp-shell { --bg-page: linear-gradient(180deg, #16233a 0%, #101b2e 100%); --bg-card: linear-gradient(180deg, #213456 0%, #1a2a47 100%); --bg-inset: rgba(11, 20, 38, 0.55); --border-card: rgba(147, 197, 253, 0.24); --glow-card: 0 8px 24px rgba(2, 10, 28, 0.45), inset 0 1px 0 rgba(255,255,255,0.12), 0 3px 14px rgba(59, 130, 246, 0.18); --txt-main: #f1f5f9; --txt-muted: #94a3b8; --input-bg: rgba(11, 20, 38, 0.65); --input-border: rgba(147, 197, 253, 0.28); max-width: 820px; margin: 0 auto; padding: 14px; border-radius: 22px; background: var(--bg-page); color: var(--txt-main); box-shadow: 0 12px 32px rgba(8, 15, 30, 0.35); }',
+		'.lp-shell.lp-light { --bg-page: linear-gradient(180deg, #e8eef7 0%, #dce5f2 100%); --bg-card: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%); --bg-inset: rgba(15, 23, 42, 0.05); --border-card: rgba(37, 99, 235, 0.16); --glow-card: 0 8px 22px rgba(15, 23, 42, 0.08), inset 0 1px 0 #ffffff; --txt-main: #0f172a; --txt-muted: #475569; --input-bg: #f1f5f9; --input-border: rgba(100, 116, 139, 0.3); }',
+		'.lp-shell > h2, .lp-shell > .cbi-map-descr { display: none !important; }',
+		'.lp-gcard { background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 20px; padding: 16px; margin-bottom: 14px; box-shadow: var(--glow-card); }',
+		'.lp-brand-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }',
+		'.lp-ver-pill { display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--bg-inset); border: 1px solid var(--border-card); color: var(--txt-main); }',
+		'.lp-subtitle { font-size: 12.5px; color: var(--txt-muted); margin-bottom: 14px; }',
+		'.lp-ctrl-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }',
+		'.lp-blue-pill { display: inline-flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 12px; font-size: 13px; font-weight: 700; color: #ffffff; cursor: pointer; border: 1px solid rgba(147, 197, 253, 0.55); background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%); box-shadow: 0 4px 14px rgba(37, 99, 235, 0.45), inset 0 1px 0 rgba(255,255,255,0.35); }',
+		'.lp-theme-grp { display: inline-flex; align-items: center; gap: 4px; padding: 4px; border-radius: 13px; background: var(--bg-inset); border: 1px solid var(--border-card); }',
+		'.lp-tbtn { width: 38px; height: 34px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; border: none; background: transparent; color: var(--txt-muted); cursor: pointer; font-size: 15px; transition: all 0.18s; }',
+		'.lp-tbtn.active { color: #ffffff; background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%); box-shadow: 0 3px 10px rgba(37, 99, 235, 0.45), inset 0 1px 0 rgba(255,255,255,0.35); }',
+		'.lp-nav { display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 18px; background: var(--bg-card); border: 1px solid var(--border-card); box-shadow: var(--glow-card); margin-bottom: 14px; }',
+		'.lp-nav-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 10px; border-radius: 13px; border: 1px solid transparent; background: transparent; color: var(--txt-muted); font-size: 13px; font-weight: 700; cursor: pointer; transition: all 0.18s; }',
+		'.lp-nav-btn.active { color: #ffffff; border-color: rgba(147, 197, 253, 0.55); background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%); box-shadow: 0 4px 14px rgba(37, 99, 235, 0.45), inset 0 1px 0 rgba(255,255,255,0.35); }',
+		'.lp-st-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }',
+		'.lp-st-title { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 800; }',
+		'.lp-st-pill { display: inline-flex; align-items: center; gap: 7px; padding: 5px 13px; border-radius: 999px; font-size: 12.5px; font-weight: 700; border: 1px solid var(--led-hex); background: var(--led-tint); color: var(--led-hex); }',
+		'.lp-st-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--led-hex); box-shadow: 0 0 8px var(--led-hex); }',
+		'.lp-st-dot.is-blink { animation: lpBlink 0.85s ease-in-out infinite; }',
+		'.lp-st-grid { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 14px; }',
+		'.lp-kv-list { flex: 1; display: flex; flex-direction: column; gap: 9px; }',
+		'.lp-kv { display: flex; align-items: center; justify-content: space-between; font-size: 13px; padding-bottom: 7px; border-bottom: 1px solid rgba(148,163,184,0.14); }',
+		'.lp-kv:last-child { border-bottom: none; padding-bottom: 0; }',
+		'.lp-k { color: var(--txt-muted); }',
+		'.lp-v { font-weight: 700; direction: ltr; }',
+		'.lp-puck { flex-shrink: 0; width: 82px; height: 82px; display: flex; align-items: center; justify-content: center; border-radius: 18px; background: var(--bg-inset); border: 1px solid var(--border-card); }',
 		'.lp-ring-solid { animation: lpGlow 2.4s ease-in-out infinite; }',
 		'.lp-ring-blink { animation: lpBlink 0.8s ease-in-out infinite; }',
-		'.lp-stat-col { flex: 1; min-width: 0; }',
-		'.lp-ping-big { font-size: 28px; font-weight: 800; line-height: 1.1; color: #ffffff; direction: ltr; display: inline-block; }',
-		'.lp-ping-unit { font-size: 13px; font-weight: 600; color: #94a3b8; margin-left: 4px; }',
-		'.lp-status-txt { font-size: 13px; font-weight: 700; color: var(--led-hex); margin-top: 4px; }',
-		'.lp-status-sub { font-size: 11.5px; color: #94a3b8; margin-top: 2px; }',
-		'.lp-spark-wrap { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.07); border-radius: 12px; padding: 8px 12px; }',
-		'.lp-spark-top { display: flex; justify-content: space-between; font-size: 11px; color: #94a3b8; margin-bottom: 6px; }',
+		'.lp-spark-wrap { background: var(--bg-inset); border: 1px solid var(--border-card); border-radius: 14px; padding: 10px 12px; }',
+		'.lp-spark-top { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--txt-muted); margin-bottom: 8px; }',
 		'.lp-spark { display: flex; align-items: flex-end; gap: 6px; height: 34px; direction: ltr; }',
-		'.lp-bar { flex: 1; border-radius: 5px 5px 2px 2px; min-height: 5px; transition: height 0.25s; opacity: 0.92; }',
-		'.lp-card { background: #ffffff; color: #0f172a; border-radius: 18px; padding: 14px 16px; margin-bottom: 14px; box-shadow: 0 6px 20px rgba(15,23,42,0.07); border: 1px solid rgba(15,23,42,0.06); }',
-		'@media (prefers-color-scheme: dark) { .lp-card { background: rgba(30,41,59,0.85); color: #f1f5f9; border-color: rgba(255,255,255,0.08); } }',
-		'.lp-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }',
-		'.lp-card-title { font-weight: 700; font-size: 13.5px; }',
-		'.lp-card-hint { font-size: 11.5px; opacity: 0.68; }',
-		'.lp-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }',
-		'.lp-mbox { border-radius: 12px; padding: 8px 10px; background: rgba(100,116,139,0.08); text-align: center; }',
-		'.lp-mlbl { font-size: 11px; opacity: 0.7; }',
-		'.lp-mval { font-size: 14px; font-weight: 800; margin-top: 2px; direction: ltr; }',
-		'.lp-btn-grad { padding: 7px 16px !important; border-radius: 11px !important; font-weight: 700 !important; font-size: 12.5px !important; border: none !important; color: #fff !important; background: linear-gradient(135deg, #2563eb, #7c3aed) !important; box-shadow: 0 4px 12px rgba(79,70,229,0.28); cursor: pointer; }',
-		'.lp-btn-grad:disabled { opacity: 0.6; cursor: wait; }',
-		'.lp-swatches { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }',
-		'.lp-swatch { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; border: 1px solid rgba(100,116,139,0.22); background: rgba(100,116,139,0.06); cursor: pointer; font-size: 11.5px; font-weight: 600; color: inherit; transition: transform 0.15s; }',
-		'.lp-swatch:active { transform: scale(0.94); }',
+		'.lp-bar { flex: 1; border-radius: 5px 5px 2px 2px; min-height: 5px; }',
+		'.lp-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }',
+		'.lp-mbox { border-radius: 13px; padding: 9px; background: var(--bg-inset); border: 1px solid var(--border-card); text-align: center; }',
+		'.lp-mlbl { font-size: 11px; color: var(--txt-muted); }',
+		'.lp-mval { font-size: 14px; font-weight: 800; margin-top: 3px; direction: ltr; }',
+		'.lp-swatches { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }',
+		'.lp-swatch { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--border-card); background: var(--bg-inset); cursor: pointer; font-size: 12px; font-weight: 600; color: var(--txt-main); }',
 		'.lp-sdot { width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0; }',
-		'#cbi-pol-led-main, #cbi-pol-led-rule { border-radius: 18px !important; padding: 14px 16px !important; margin-bottom: 14px !important; box-shadow: 0 6px 20px rgba(15,23,42,0.07); }',
-		'#cbi-pol-led-rule .cbi-section-node { position: relative; border: 1px solid rgba(100,116,139,0.22); border-radius: 14px; padding: 14px 14px 6px; margin-bottom: 10px; background: rgba(100,116,139,0.04); }',
-		'#cbi-pol-led-rule .cbi-section-remove { position: absolute; top: 10px; inset-inline-end: 10px; margin: 0; padding: 0; z-index: 5; }',
-		'#cbi-pol-led-rule .cbi-section-remove .cbi-button { padding: 3px 10px; font-size: 12px; border-radius: 8px; color: #dc2626; border: 1px solid rgba(220,38,38,0.4); background: rgba(220,38,38,0.08); }',
-		'@media (min-width: 640px) { #cbi-pol-led-rule .cbi-section-node { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-inline-end: 84px; } #cbi-pol-led-rule .cbi-value { margin-bottom: 0; } }'
+		'.lp-hidden { display: none !important; }',
+		'.lp-shell #cbi-pol-led-main, .lp-shell #cbi-pol-led-rule { background: var(--bg-card) !important; border: 1px solid var(--border-card) !important; border-radius: 20px !important; padding: 16px !important; margin-bottom: 14px !important; box-shadow: var(--glow-card) !important; color: var(--txt-main) !important; }',
+		'.lp-shell #cbi-pol-led-main h3, .lp-shell #cbi-pol-led-rule h3, .lp-shell .cbi-value-title, .lp-shell .cbi-section-descr { color: var(--txt-main) !important; }',
+		'.lp-shell .cbi-section-descr { opacity: 0.78; }',
+		'.lp-shell input[type="text"], .lp-shell select, .lp-shell .cbi-dropdown { background: var(--input-bg) !important; color: var(--txt-main) !important; border: 1px solid var(--input-border) !important; border-radius: 10px !important; }',
+		'.lp-shell #cbi-pol-led-rule .cbi-section-node { position: relative; border: 1px solid var(--border-card); border-radius: 14px; padding: 14px 14px 6px; margin-bottom: 10px; background: var(--bg-inset); }',
+		'.lp-shell #cbi-pol-led-rule .cbi-section-remove { position: absolute; top: 10px; inset-inline-end: 10px; margin: 0; padding: 0; z-index: 5; }',
+		'.lp-shell #cbi-pol-led-rule .cbi-section-remove .cbi-button { padding: 3px 10px; font-size: 12px; border-radius: 8px; color: #f87171; border: 1px solid rgba(248,113,113,0.45); background: rgba(239,68,68,0.14); }',
+		'.lp-shell .cbi-section-create .cbi-button { color: #ffffff !important; border: 1px solid rgba(147,197,253,0.5) !important; background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%) !important; border-radius: 11px !important; padding: 7px 14px !important; font-weight: 700 !important; }',
+		'@media (min-width: 640px) { .lp-shell #cbi-pol-led-rule .cbi-section-node { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-inline-end: 84px; } .lp-shell #cbi-pol-led-rule .cbi-value { margin-bottom: 0; } }'
 	].join('\n')));
+}
+
+function buildLogoSvg() {
+	var d = E('div', { 'style': 'width:46px;height:46px;flex-shrink:0;' });
+	d.innerHTML = '<svg width="46" height="46" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">' +
+		'<defs><linearGradient id="lg1" x1="0" y1="0" x2="48" y2="48"><stop offset="0%" stop-color="#22c55e"/><stop offset="50%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#a855f7"/></linearGradient></defs>' +
+		'<circle cx="24" cy="24" r="20" stroke="url(#lg1)" stroke-width="4" fill="rgba(15,23,42,0.5)"/>' +
+		'<path d="M12 24h5l3-7 4 14 3-7h9" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>' +
+		'</svg>';
+	return d;
 }
 
 function buildRouterSvg(hex, isBlink, isOff) {
 	var ringCls = isOff ? '' : (isBlink ? 'lp-ring-blink' : 'lp-ring-solid');
-	var ringCol = isOff ? '#334155' : hex;
-	var svg = '<svg width="56" height="56" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">' +
+	var ringCol = isOff ? '#475569' : hex;
+	var wrap = E('div', { 'class': 'lp-puck' });
+	wrap.innerHTML = '<svg width="58" height="58" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">' +
 		'<ellipse cx="32" cy="18" rx="22" ry="7" fill="#e2e8f0"/>' +
 		'<path d="M10 18v12c0 3.9 9.8 7 22 7s22-3.1 22-7V18c0 3.9-9.8 7-22 7s-22-3.1-22-7z" fill="#cbd5e1"/>' +
 		'<path d="M10 33v13c0 3.9 9.8 7 22 7s22-3.1 22-7V33c0 3.9-9.8 7-22 7s-22-3.1-22-7z" fill="#94a3b8"/>' +
-		'<path class="' + ringCls + '" d="M10 31.5c0 3.9 9.8 7 22 7s22-3.1 22-7" stroke="' + ringCol + '" stroke-width="3.6" stroke-linecap="round"/>' +
+		'<path class="' + ringCls + '" d="M10 31.5c0 3.9 9.8 7 22 7s22-3.1 22-7" stroke="' + ringCol + '" stroke-width="3.8" stroke-linecap="round"/>' +
 		'</svg>';
-	var wrap = E('div', { 'class': 'lp-puck-box' });
-	wrap.innerHTML = svg;
 	return wrap;
 }
 
-function renderStatus(raw) {
+function renderStatusCard(raw) {
 	var parts = (raw || '').trim().split(/\s+/);
 	var state = parts[0] || 'unknown';
 	var ms = parseInt(parts[1], 10);
@@ -746,64 +771,34 @@ function renderStatus(raw) {
 	var histStr = parts[4] || '-';
 	var col = COLOR_META[colKey] || { hex: '#3b82f6', fa: 'آبی', en: 'Blue', blink: false };
 
-	var bigVal = '---', bigUnit = '';
-	var stTxt = t('checking'), stSub = t('connecting');
-
-	if (state === 'off_vpn') {
-		bigVal = 'OFF';
-		stTxt = colorName(colKey) + ' — ' + t('vpnOff');
-		stSub = t('idleSub');
-	} else if (state === 'disabled') {
-		bigVal = 'OFF';
-		stTxt = colorName(colKey) + ' — ' + t('disabled');
-		stSub = t('disabledSub');
-	} else if (state.indexOf('on_') === 0) {
+	var pillText = t('disconnected');
+	var pingVal = '—';
+	if (state.indexOf('on_') === 0) {
 		if (!isNaN(ms) && ms > 0 && ms < 9999) {
-			bigVal = String(ms);
-			bigUnit = 'ms';
-			stTxt = t('activeColor') + ' ' + colorName(colKey);
-			stSub = col.blink ? t('blinkingSub') : t('connectedSub');
+			pillText = t('connected');
+			pingVal = ms + ' ms';
 		} else {
-			bigVal = 'ERR';
-			stTxt = colorName(colKey) + ' — ' + t('timeoutTitle');
-			stSub = t('timeoutSub');
+			pillText = t('timeoutBadge');
+			pingVal = 'Timeout';
 		}
 	}
 
-	var headRight = [];
-	if (vpnName && vpnName !== 'None') {
-		headRight.push(E('span', { 'class': 'lp-vpn-chip' }, [
-			E('span', { 'class': 'lp-vpn-dot' }),
-			E('span', {}, vpnName)
-		]));
-	}
-	headRight.push(E('button', {
-		'type': 'button',
-		'class': 'lp-lang',
-		'click': function() {
-			if (window.localStorage) {
-				localStorage.setItem('ledping_lang', LANG === 'fa' ? 'en' : 'fa');
-			}
-			window.location.reload();
-		}
-	}, t('langSwitch')));
+	var pulseIcon = E('span', { 'style': 'display:inline-flex;opacity:0.85;' });
+	pulseIcon.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>';
 
 	var children = [
-		E('div', { 'class': 'lp-hero-head' }, [
-			E('div', { 'class': 'lp-brand' }, [
-				E('span', {}, t('pageTitle')),
-				E('span', { 'class': 'lp-brand-tag' }, 'v1.0')
-			]),
-			E('div', { 'class': 'lp-head-right' }, headRight)
+		E('div', { 'class': 'lp-st-head' }, [
+			E('div', { 'class': 'lp-st-title' }, [ pulseIcon, E('span', {}, t('statusTitle')) ]),
+			E('span', { 'class': 'lp-st-pill' }, [
+				E('span', { 'class': 'lp-st-dot' + (col.blink ? ' is-blink' : '') }),
+				E('span', {}, pillText)
+			])
 		]),
-		E('div', { 'class': 'lp-hero-body' }, [
-			E('div', { 'class': 'lp-stat-col' }, [
-				E('div', {}, [
-					E('span', { 'class': 'lp-ping-big' }, bigVal),
-					bigUnit ? E('span', { 'class': 'lp-ping-unit' }, bigUnit) : ''
-				]),
-				E('div', { 'class': 'lp-status-txt' }, stTxt),
-				E('div', { 'class': 'lp-status-sub' }, stSub)
+		E('div', { 'class': 'lp-st-grid' }, [
+			E('div', { 'class': 'lp-kv-list' }, [
+				E('div', { 'class': 'lp-kv' }, [ E('span', { 'class': 'lp-k' }, t('lblVpn')), E('span', { 'class': 'lp-v' }, vpnName === 'None' ? t('none') : vpnName) ]),
+				E('div', { 'class': 'lp-kv' }, [ E('span', { 'class': 'lp-k' }, t('lblPing')), E('span', { 'class': 'lp-v' }, pingVal) ]),
+				E('div', { 'class': 'lp-kv' }, [ E('span', { 'class': 'lp-k' }, t('lblColor')), E('span', { 'class': 'lp-v', 'style': 'color:' + col.hex + ';' }, colorName(colKey)) ])
 			]),
 			buildRouterSvg(col.hex, col.blink, colKey === 'off')
 		])
@@ -833,20 +828,20 @@ function renderStatus(raw) {
 
 	return E('div', {
 		'id': 'pol-led-status-box',
-		'class': 'lp-hero',
-		'style': '--led-hex:' + col.hex + ';--led-ambient:' + col.hex + '44;'
+		'class': 'lp-gcard',
+		'style': '--led-hex:' + col.hex + ';--led-tint:' + col.hex + '1f;'
 	}, children);
 }
 
 function buildSpeedCard() {
 	var pVal = E('div', { 'class': 'lp-mval' }, '—');
-	var dVal = E('div', { 'class': 'lp-mval', 'style': 'color:#16a34a;' }, '—');
-	var uVal = E('div', { 'class': 'lp-mval', 'style': 'color:#2563eb;' }, '—');
-	var hintEl = E('div', { 'class': 'lp-card-hint' }, t('speedHint'));
+	var dVal = E('div', { 'class': 'lp-mval', 'style': 'color:#22c55e;' }, '—');
+	var uVal = E('div', { 'class': 'lp-mval', 'style': 'color:#38bdf8;' }, '—');
+	var hintEl = E('div', { 'class': 'lp-subtitle', 'style': 'margin-bottom:0;' }, t('speedHint'));
 
 	var btn = E('button', {
 		'type': 'button',
-		'class': 'cbi-button lp-btn-grad',
+		'class': 'lp-blue-pill',
 		'click': function() {
 			btn.disabled = true;
 			btn.textContent = t('speedRunning');
@@ -854,10 +849,7 @@ function buildSpeedCard() {
 			fs.exec('/usr/bin/pol-led-speedtest.sh').then(function(res) {
 				btn.disabled = false;
 				btn.textContent = t('speedBtn');
-				if (!res || res.code !== 0 || !res.stdout) {
-					hintEl.textContent = t('speedErr');
-					return;
-				}
+				if (!res || res.code !== 0 || !res.stdout) { hintEl.textContent = t('speedErr'); return; }
 				try {
 					var data = JSON.parse(res.stdout);
 					if (data.error) { hintEl.textContent = data.error; return; }
@@ -865,9 +857,7 @@ function buildSpeedCard() {
 					dVal.textContent = data.download + ' Mbps';
 					uVal.textContent = data.upload + ' Mbps';
 					hintEl.textContent = t('speedHint');
-				} catch (e) {
-					hintEl.textContent = t('speedErr');
-				}
+				} catch (e) { hintEl.textContent = t('speedErr'); }
 			}).catch(function() {
 				btn.disabled = false;
 				btn.textContent = t('speedBtn');
@@ -876,12 +866,9 @@ function buildSpeedCard() {
 		}
 	}, t('speedBtn'));
 
-	return E('div', { 'class': 'lp-card' }, [
-		E('div', { 'class': 'lp-card-head' }, [
-			E('div', {}, [
-				E('div', { 'class': 'lp-card-title' }, t('speedTitle')),
-				hintEl
-			]),
+	return E('div', { 'class': 'lp-gcard' }, [
+		E('div', { 'style': 'display:flex;align-items:center;justify-content:space-between;gap:10px;' }, [
+			E('div', {}, [ E('div', { 'style': 'font-weight:800;font-size:14px;margin-bottom:3px;' }, t('speedTitle')), hintEl ]),
 			btn
 		]),
 		E('div', { 'class': 'lp-metrics' }, [
@@ -893,7 +880,7 @@ function buildSpeedCard() {
 }
 
 function buildPreviewCard() {
-	var hintEl = E('div', { 'class': 'lp-card-hint' }, t('previewHint'));
+	var hintEl = E('div', { 'class': 'lp-subtitle', 'style': 'margin-bottom:0;' }, t('previewHint'));
 	var swatches = PREVIEW_KEYS.map(function(k) {
 		var c = COLOR_META[k];
 		return E('button', {
@@ -906,16 +893,13 @@ function buildPreviewCard() {
 				}).catch(function() {});
 			}
 		}, [
-			E('span', {
-				'class': 'lp-sdot',
-				'style': 'background:' + c.hex + ';box-shadow:0 0 6px ' + c.hex + ';'
-			}),
+			E('span', { 'class': 'lp-sdot', 'style': 'background:' + c.hex + ';box-shadow:0 0 6px ' + c.hex + ';' }),
 			E('span', {}, colorName(k))
 		]);
 	});
 
-	return E('div', { 'class': 'lp-card' }, [
-		E('div', { 'class': 'lp-card-title' }, t('previewTitle')),
+	return E('div', { 'class': 'lp-gcard' }, [
+		E('div', { 'style': 'font-weight:800;font-size:14px;margin-bottom:3px;' }, t('previewTitle')),
 		hintEl,
 		E('div', { 'class': 'lp-swatches' }, swatches)
 	]);
@@ -1001,7 +985,7 @@ return view.extend({
 			return fs.read('/tmp/pol-led.status').catch(function() { return ''; }).then(function(raw) {
 				var oldBox = document.getElementById('pol-led-status-box');
 				if (oldBox && oldBox.parentNode) {
-					oldBox.parentNode.replaceChild(renderStatus(raw), oldBox);
+					oldBox.parentNode.replaceChild(renderStatusCard(raw), oldBox);
 				}
 			});
 		}, 5);
@@ -1010,7 +994,75 @@ return view.extend({
 			var isRtl = (LANG === 'fa');
 			node.setAttribute('dir', isRtl ? 'rtl' : 'ltr');
 			node.style.textAlign = isRtl ? 'right' : 'left';
-			node.classList.add('lp-wrap');
+			node.classList.add('lp-shell');
+			if (resolvedTheme() === 'light') node.classList.add('lp-light');
+
+			if (window.matchMedia) {
+				var mq = window.matchMedia('(prefers-color-scheme: light)');
+				if (mq.addEventListener) mq.addEventListener('change', function() { if (THEME === 'auto') node.classList.toggle('lp-light', mq.matches); });
+			}
+			function applyTheme(mode) {
+				THEME = mode;
+				if (window.localStorage) localStorage.setItem('ledping_theme', mode);
+				node.classList.toggle('lp-light', resolvedTheme() === 'light');
+				['dark', 'light', 'auto'].forEach(function(k) {
+					var el = node.querySelector('[data-lp-theme="' + k + '"]');
+					if (el) el.classList.toggle('active', k === mode);
+				});
+			}
+
+			var headerCard = E('div', { 'class': 'lp-gcard' }, [
+				E('div', { 'class': 'lp-brand-row' }, [
+					buildLogoSvg(),
+					E('div', { 'style': 'display:flex;align-items:center;gap:8px;' }, [
+						E('span', { 'style': 'font-size:16px;font-weight:800;' }, t('pageTitle')),
+						E('span', { 'class': 'lp-ver-pill' }, t('version'))
+					])
+				]),
+				E('div', { 'class': 'lp-subtitle' }, t('pageDesc')),
+				E('div', { 'class': 'lp-ctrl-row' }, [
+					E('button', {
+						'type': 'button',
+						'class': 'lp-blue-pill',
+						'click': function() {
+							if (window.localStorage) localStorage.setItem('ledping_lang', LANG === 'fa' ? 'en' : 'fa');
+							window.location.reload();
+						}
+					}, LANG === 'fa' ? 'فارسی ▾' : 'English ▾'),
+					E('div', { 'class': 'lp-theme-grp' }, [
+						E('button', { 'type': 'button', 'class': 'lp-tbtn' + (THEME === 'dark' ? ' active' : ''), 'data-lp-theme': 'dark', 'title': 'Dark', 'click': function() { applyTheme('dark'); } }, '☾'),
+						E('button', { 'type': 'button', 'class': 'lp-tbtn' + (THEME === 'light' ? ' active' : ''), 'data-lp-theme': 'light', 'title': 'Light', 'click': function() { applyTheme('light'); } }, '☀'),
+						E('button', { 'type': 'button', 'class': 'lp-tbtn' + (THEME === 'auto' ? ' active' : ''), 'data-lp-theme': 'auto', 'title': 'System', 'click': function() { applyTheme('auto'); } }, '🖥')
+					])
+				])
+			]);
+
+			var homeWrap = E('div', { 'id': 'lp-tab-home' }, [
+				renderStatusCard(statusRaw),
+				buildSpeedCard(),
+				buildPreviewCard()
+			]);
+
+			var mainSec = node.querySelector('#cbi-pol-led-main');
+			var ruleSec = node.querySelector('#cbi-pol-led-rule');
+
+			function setTab(tab) {
+				ACTIVE_TAB = tab;
+				if (window.localStorage) localStorage.setItem('ledping_tab', tab);
+				homeWrap.classList.toggle('lp-hidden', tab !== 'home');
+				if (mainSec) mainSec.classList.toggle('lp-hidden', tab !== 'settings');
+				if (ruleSec) ruleSec.classList.toggle('lp-hidden', tab !== 'rules');
+				['home', 'settings', 'rules'].forEach(function(k) {
+					var b = node.querySelector('[data-lp-tab="' + k + '"]');
+					if (b) b.classList.toggle('active', k === tab);
+				});
+			}
+
+			var navBar = E('div', { 'class': 'lp-nav' }, [
+				E('button', { 'type': 'button', 'class': 'lp-nav-btn', 'data-lp-tab': 'home', 'click': function() { setTab('home'); } }, t('tabHome')),
+				E('button', { 'type': 'button', 'class': 'lp-nav-btn', 'data-lp-tab': 'settings', 'click': function() { setTab('settings'); } }, t('tabSettings')),
+				E('button', { 'type': 'button', 'class': 'lp-nav-btn', 'data-lp-tab': 'rules', 'click': function() { setTab('rules'); } }, t('tabRules'))
+			]);
 
 			function fixCards() {
 				node.querySelectorAll('#cbi-pol-led-rule .cbi-section-remove').forEach(function(rem) {
@@ -1035,12 +1087,10 @@ return view.extend({
 				}
 			}, true);
 
-			var hero = renderStatus(statusRaw);
-			var speedCard = buildSpeedCard();
-			var previewCard = buildPreviewCard();
-			node.insertBefore(previewCard, node.firstChild);
-			node.insertBefore(speedCard, previewCard);
-			node.insertBefore(hero, speedCard);
+			node.insertBefore(homeWrap, node.firstChild);
+			node.insertBefore(navBar, homeWrap);
+			node.insertBefore(headerCard, navBar);
+			setTab(ACTIVE_TAB);
 			return node;
 		});
 	}
