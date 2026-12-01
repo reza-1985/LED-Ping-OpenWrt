@@ -1,26 +1,38 @@
-# LED Ping (OpenWrt)
+# OpenWrt VPN LED
 
-[🇮🇷 راهنمای فارسی (README.md)](./README.md)
+[راهنمای فارسی](README.md)
 
-Lightweight real-ping RGB LED controller & modern bilingual LuCI UI for OpenWrt VPNs.
+A super-lightweight OpenWrt background service and modern LuCI dashboard that automatically changes your router's RGB LED color based on the **real latency (ping) through your active VPN tunnel**.
 
-## ✨ Features (v1.0)
+## Features
 
-- **Automatic VPN Support**: Automatic detection and real-ping testing for Pol, Passwall, and Zirgozar.
-- **Lightweight Bilingual UI**: Modern, fast LuCI graphical theme with full Persian and English language support.
-- **Live Blinking LED & Ping History Chart**: Real-time blinking LED status indicator paired with a chart of the last 10 ping tests.
-- **5 Customizable Color Ranges & Instant Router Test**: Configure 5 custom latency (ms) color thresholds with an instant LED test button on the router.
-- **Night Mode**: Automatically dim or turn off the LED during night hours.
-- **Speed Test Button**: Run a quick connection speed test directly from the UI.
+- **Universal VPN Detection:** Works out of the box with Pol, Passwall / Passwall2, Zirgozar, and any service running Xray, sing-box, V2Ray, Hysteria, Mihomo, Clash, WireGuard, or OpenVPN.
+- **Custom Ping-to-Color Rules (up to 5 rows):** Choose from 13 solid and blinking colors (Green, Cyan, Blue, Purple, Yellow, Orange, Red, White, Blinking Red/Yellow/Green/Blue, Off) and set custom millisecond thresholds right in LuCI.
+- **Lightweight Modern LuCI UI:** Live status hero card with a synchronized blinking LED orb, adaptive Light/Dark styling, zero external assets, and negligible CPU/RAM usage (< 25 KB on disk).
+- **On-Demand Speed Test:** Built-in Ping, Download, and Upload test button that runs through your active VPN tunnel only when clicked.
+- **Default Idle Color & Sysupgrade Safe:** Returns to your chosen idle color (solid blue by default) when no VPN is running, and registers itself in `/etc/sysupgrade.conf` to survive firmware upgrades.
 
-## 🚀 Quick Install (One-Line)
+## One-Line Installation
 
-Run the following command in your OpenWrt router SSH terminal to install from the `main` branch:
+SSH into your OpenWrt router and run:
 
 ```sh
-wget -O - https://raw.githubusercontent.com/reza-1985/LED-Ping-OpenWrt/main/install.sh | sh
+wget -O /tmp/install.sh https://raw.githubusercontent.com/reza-1985/openwrt-vpn-led/main/install.sh && sh /tmp/install.sh
 ```
 
-## 📄 License
+Then refresh LuCI and open **Services → VPN LED**.
 
-This project is licensed under the [MIT License](./LICENSE).
+## Tested Hardware
+
+- **Google WiFi (Gale / AC-1304)** (`ipq40xx/chromium`, LP5523 RGB LED controller) on OpenWrt 25.12 (Kernel 6.12).
+- Automatically detects both separate R/G/B channels and `multi_intensity` tricolor LEDs under `/sys/class/leds/`.
+
+## Uninstall
+
+```sh
+sh /tmp/install.sh uninstall
+```
+
+## License
+
+MIT License — see [LICENSE](LICENSE).
