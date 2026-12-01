@@ -1,5 +1,5 @@
 #!/bin/sh
-# LED Ping (OpenWrt) v1.1 — Lightweight Real-Ping RGB LED Controller & Modern LuCI UI
+# LED Ping (OpenWrt) v1.2 — Lightweight Real-Ping RGB LED Controller & Modern LuCI UI
 # Target: OpenWrt 23.x / 24.x / 25.x (tested on Google WiFi Gale / AC-1304)
 # Features:
 #   - Auto-detects Pol, Passwall / Passwall2, Zirgozar, Xray, sing-box, WireGuard, OpenVPN
@@ -429,7 +429,7 @@ chmod +x /usr/bin/pol-led-preview.sh
 # 3b. Create one-click GitHub updater helper (checks VERSION & installs update safely)
 cat << 'EOF' > /usr/bin/pol-led-update.sh
 #!/bin/sh
-CURRENT="1.1"
+CURRENT="1.2"
 REPO_RAW="https://raw.githubusercontent.com/reza-1985/LED-Ping-OpenWrt/main"
 TS=$(date +%s 2>/dev/null || echo 1)
 
@@ -778,15 +778,15 @@ function injectTheme() {
 		'.lp-wrap { max-width: 820px; margin: 0 auto; }',
 		'.lp-wrap > h2, .lp-wrap > .cbi-map-descr { display: none !important; }',
 		'.lp-hero { position: relative; overflow: hidden; border-radius: 20px; padding: 18px 18px 16px; margin-bottom: 14px; color: #f8fafc; background: radial-gradient(circle at 20% 20%, var(--led-ambient), transparent 58%), linear-gradient(145deg, #0f172a 0%, #1e293b 100%); box-shadow: 0 12px 28px rgba(15,23,42,0.22); border: 1px solid rgba(255,255,255,0.08); }',
-		'.lp-hero-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }',
-		'.lp-brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 16px; letter-spacing: -0.2px; }',
+		'.lp-hero-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }',
+		'.lp-brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 15px; letter-spacing: -0.2px; white-space: nowrap; }',
 		'.lp-brand-tag { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,0.1); color: #cbd5e1; }',
-		'.lp-upd-btn { font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; cursor: pointer; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.08); color: #e2e8f0; }',
+		'.lp-upd-btn { font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; cursor: pointer; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.08); color: #e2e8f0; white-space: nowrap; flex-shrink: 0; }',
 		'.lp-upd-btn.has-upd { border-color: #22c55e; background: rgba(34,197,94,0.22); color: #4ade80; }',
-		'.lp-head-right { display: flex; align-items: center; gap: 8px; }',
-		'.lp-vpn-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.14); color: #e2e8f0; }',
+		'.lp-head-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }',
+		'.lp-vpn-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.14); color: #e2e8f0; white-space: nowrap; flex-shrink: 0; }',
 		'.lp-vpn-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--led-hex); box-shadow: 0 0 8px var(--led-hex); }',
-		'.lp-lang { padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; cursor: pointer; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.08); color: #f8fafc; }',
+		'.lp-lang { padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; cursor: pointer; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.08); color: #f8fafc; white-space: nowrap; flex-shrink: 0; }',
 		'.lp-hero-body { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }',
 		'.lp-puck-box { flex-shrink: 0; width: 76px; height: 76px; display: flex; align-items: center; justify-content: center; border-radius: 18px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08); }',
 		'.lp-ring-solid { animation: lpGlow 2.4s ease-in-out infinite; }',
@@ -933,18 +933,18 @@ function renderStatus(raw) {
 										ub.textContent = t('updAvail') + d.latest + ' ⬇';
 									} else if (d.latest) {
 										ub.textContent = t('updLatest');
-										setTimeout(function() { ub.textContent = 'v1.1 ↻'; }, 3000);
+										setTimeout(function() { ub.textContent = 'v1.2 ↻'; }, 3000);
 									} else {
 										ub.textContent = t('updErr');
-										setTimeout(function() { ub.textContent = 'v1.1 ↻'; }, 3000);
+										setTimeout(function() { ub.textContent = 'v1.2 ↻'; }, 3000);
 									}
 								} catch (e) {
 									ub.textContent = t('updErr');
-									setTimeout(function() { ub.textContent = 'v1.1 ↻'; }, 3000);
+									setTimeout(function() { ub.textContent = 'v1.2 ↻'; }, 3000);
 								}
 							}).catch(function() { ub.disabled = false; ub.textContent = t('updErr'); });
 						}
-					}, 'v1.1 ↻');
+					}, 'v1.2 ↻');
 					return ub;
 				})()
 			]),
@@ -1221,4 +1221,4 @@ rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache 2>/dev/null || true
 /etc/init.d/pol-led enable
 /etc/init.d/pol-led restart
 
-echo "LED Ping (OpenWrt) v1.1 installed! Refresh LuCI -> Services -> LED Ping."
+echo "LED Ping (OpenWrt) v1.2 installed! Refresh LuCI -> Services -> LED Ping."
