@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/mobile-green.jpg" alt="Mobile Dashboard — Green Status" width="24%" />
+  <img src="assets/mobile-green.jpg?v=2" alt="Mobile Dashboard — Green Status" width="24%" />
   <img src="assets/mobile-purple.jpg" alt="Mobile Dashboard — Purple Status" width="24%" />
   <img src="assets/mobile-settings.jpg" alt="Mobile General Settings" width="24%" />
   <img src="assets/mobile-rules.jpg" alt="Mobile Ping Color Rules" width="24%" />

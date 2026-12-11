@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/mobile-green.jpg" alt="نمای موبایل — وضعیت سبز" width="24%" />
+  <img src="assets/mobile-green.jpg?v=2" alt="نمای موبایل — وضعیت سبز" width="24%" />
   <img src="assets/mobile-purple.jpg" alt="نمای موبایل — وضعیت بنفش" width="24%" />
   <img src="assets/mobile-settings.jpg" alt="تنظیمات اصلی در موبایل" width="24%" />
   <img src="assets/mobile-rules.jpg" alt="بازه‌های رنگ پینگ در موبایل" width="24%" />
