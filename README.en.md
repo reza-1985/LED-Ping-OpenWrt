@@ -2,6 +2,17 @@
 
 [راهنمای فارسی](README.md)
 
+<p align="center">
+  <img src="assets/preview.jpg" alt="LED Ping LuCI Desktop Preview" width="100%" />
+</p>
+
+<p align="center">
+  <img src="assets/mobile-green.jpg" alt="Mobile Dashboard — Green Status" width="24%" />
+  <img src="assets/mobile-purple.jpg" alt="Mobile Dashboard — Purple Status" width="24%" />
+  <img src="assets/mobile-settings.jpg" alt="Mobile General Settings" width="24%" />
+  <img src="assets/mobile-rules.jpg" alt="Mobile Ping Color Rules" width="24%" />
+</p>
+
 A super-lightweight OpenWrt background service and modern bilingual LuCI dashboard that automatically changes your router's RGB LED color based on the **real latency (ping) through your active VPN tunnel**.
 
 ## Features

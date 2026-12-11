@@ -8,6 +8,17 @@
   <a href="README.en.md">English Documentation</a>
 </p>
 
+<p align="center">
+  <img src="assets/preview.jpg" alt="نمای دسکتاپ پنل LED Ping در LuCI" width="100%" />
+</p>
+
+<p align="center">
+  <img src="assets/mobile-green.jpg" alt="نمای موبایل — وضعیت سبز" width="24%" />
+  <img src="assets/mobile-purple.jpg" alt="نمای موبایل — وضعیت بنفش" width="24%" />
+  <img src="assets/mobile-settings.jpg" alt="تنظیمات اصلی در موبایل" width="24%" />
+  <img src="assets/mobile-rules.jpg" alt="بازه‌های رنگ پینگ در موبایل" width="24%" />
+</p>
+
 <div dir="rtl">
 
 یک سرویس فوق‌العاده سبک و رابط کاربری مدرن و دوزبانه در پنل لوسی برای روترهای اوپن‌دبلیوآرتی که رنگ چراغ ال‌ای‌دی روتر را به‌صورت خودکار بر اساس **پینگ واقعی تونل وی‌پی‌ان** تنظیم می‌کند.
