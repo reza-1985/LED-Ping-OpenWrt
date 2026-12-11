@@ -76,6 +76,7 @@ config settings 'main'
 	option timeout '2'
 	option off_color 'blue'
 	option fail_color 'blink_red'
+	option high_color 'orange'
 	option night_enabled '0'
 	option night_start '23'
 	option night_end '7'
@@ -101,6 +102,23 @@ else
     uci -q get led-ping.main.timeout >/dev/null          || uci set led-ping.main.timeout='2'
     uci -q get led-ping.main.off_color >/dev/null        || uci set led-ping.main.off_color='blue'
     uci -q get led-ping.main.fail_color >/dev/null       || uci set led-ping.main.fail_color='blink_red'
+    if ! uci -q get led-ping.main.high_color >/dev/null 2>&1; then
+        used_cols=" $(uci -q get led-ping.main.off_color || true) $(uci -q get led-ping.main.fail_color || true) "
+        ri=0
+        while [ "$ri" -lt 5 ]; do
+            rc=$(uci -q get "led-ping.@rule[$ri].color" 2>/dev/null) || break
+            used_cols="${used_cols}${rc} "
+            ri=$((ri + 1))
+        done
+        pick_high="orange"
+        for cand in orange yellow cyan white red purple green blue blink_yellow blink_green blink_blue; do
+            case "$used_cols" in
+                *" $cand "*) ;;
+                *) pick_high="$cand"; break ;;
+            esac
+        done
+        uci set led-ping.main.high_color="$pick_high"
+    fi
     uci -q get led-ping.main.night_enabled >/dev/null    || uci set led-ping.main.night_enabled='0'
     uci -q get led-ping.main.night_start >/dev/null      || uci set led-ping.main.night_start='23'
     uci -q get led-ping.main.night_end >/dev/null        || uci set led-ping.main.night_end='7'
@@ -144,6 +162,7 @@ TIMEOUT=$(uci -q get led-ping.main.timeout || echo "2")
 BRIGHTNESS=$(uci -q get led-ping.main.brightness || echo "90")
 OFF_COLOR=$(uci -q get led-ping.main.off_color || echo "blue")
 FAIL_COLOR=$(uci -q get led-ping.main.fail_color || echo "blink_red")
+HIGH_COLOR=$(uci -q get led-ping.main.high_color || echo "orange")
 NIGHT_ENABLED=$(uci -q get led-ping.main.night_enabled || echo "0")
 NIGHT_START=$(uci -q get led-ping.main.night_start || echo "23")
 NIGHT_END=$(uci -q get led-ping.main.night_end || echo "7")
@@ -155,6 +174,7 @@ NIGHT_BRIGHTNESS=$(uci -q get led-ping.main.night_brightness || echo "0")
 [ -n "$BRIGHTNESS" ]       || BRIGHTNESS=90
 [ -n "$OFF_COLOR" ]        || OFF_COLOR="blue"
 [ -n "$FAIL_COLOR" ]       || FAIL_COLOR="blink_red"
+[ -n "$HIGH_COLOR" ]       || HIGH_COLOR="orange"
 [ -n "$NIGHT_ENABLED" ]    || NIGHT_ENABLED=0
 [ -n "$NIGHT_START" ]      || NIGHT_START=23
 [ -n "$NIGHT_END" ]        || NIGHT_END=7
@@ -420,7 +440,7 @@ EOR
     if [ -n "$matched" ]; then
         echo "$matched"
     else
-        echo "$FAIL_COLOR"
+        echo "$HIGH_COLOR"
     fi
 }
 
@@ -741,7 +761,10 @@ var I18N = {
 		interval: 'بازه زمانی بررسی (ثانیه)',
 		timeout: 'مهلت پاسخ تست پینگ (ثانیه)',
 		offColor: 'رنگ وقتی وی‌پی‌ان خاموش است',
-		failColor: 'رنگ در قطعی یا بالاتر از آخرین سقف',
+		failColor: 'رنگ هنگام قطعی',
+		highColor: 'رنگ بالاتر از آخرین سقف پینگ',
+		inUseTag: ' (انتخاب‌شده)',
+		dupColorMsg: 'رنگ «%1» قبلاً در «%2» انتخاب شده است. لطفاً رنگ دیگری انتخاب کنید.',
 		testUrl: 'نشانی تست پینگ',
 		nightEnabled: 'فعال‌سازی حالت شب (برنامه زمانی نور)',
 		nightStart: 'ساعت شروع حالت شب (0 تا 23)',
@@ -776,7 +799,7 @@ var I18N = {
 		activeColor: 'رنگ فعال:',
 		blinkingSub: 'هشدار وضعیت — چشمک‌زن فعال',
 		connectedSub: 'اتصال تونل برقرار است',
-		timeoutTitle: 'قطعی یا تأخیر بالا',
+		timeoutTitle: 'قطعی یا عدم پاسخ',
 		timeoutSub: 'پاسخی از تونل دریافت نشد',
 		historyLabel: 'نمودار ۱۰ تست آخر پینگ',
 		langSwitch: 'EN',
@@ -797,7 +820,10 @@ var I18N = {
 		interval: 'Check Interval (seconds)',
 		timeout: 'Ping Timeout (seconds)',
 		offColor: 'Idle Color (VPN Off)',
-		failColor: 'Timeout / High-Ping Color',
+		failColor: 'Disconnected / Timeout Color',
+		highColor: 'Above Max Ping Color',
+		inUseTag: ' (In use)',
+		dupColorMsg: 'Color "%1" is already used in "%2". Please choose another color.',
 		testUrl: 'Ping Test URL',
 		nightEnabled: 'Enable Night Mode Schedule',
 		nightStart: 'Night Start Hour (0–23)',
@@ -889,14 +915,17 @@ function getConfiguredRules() {
 	} catch (e) {}
 	rules.sort(function(a, b) { return a.max_ms - b.max_ms; });
 	var failKey = 'blink_red';
+	var highKey = 'orange';
 	try {
 		failKey = uci.get('led-ping', 'main', 'fail_color') || 'blink_red';
+		highKey = uci.get('led-ping', 'main', 'high_color') || 'orange';
 	} catch (e) {}
-	return { rules: rules, failColor: failKey };
+	return { rules: rules, failColor: failKey, highColor: highKey };
 }
 
 function pickBarHex(v, cfg) {
 	var failMeta = COLOR_META[cfg.failColor] || COLOR_META.red;
+	var highMeta = COLOR_META[cfg.highColor] || COLOR_META.orange;
 	if (!v || v >= 9999) return failMeta.hex;
 	for (var i = 0; i < cfg.rules.length; i++) {
 		if (v < cfg.rules[i].max_ms) {
@@ -904,14 +933,23 @@ function pickBarHex(v, cfg) {
 			return m ? m.hex : '#22c55e';
 		}
 	}
-	return failMeta.hex;
+	return highMeta.hex;
 }
 
 function injectTheme() {
+	if (!document.getElementById('vpn-led-font')) {
+		document.head.appendChild(E('link', {
+			'id': 'vpn-led-font',
+			'rel': 'stylesheet',
+			'href': 'https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap'
+		}));
+	}
 	if (document.getElementById('vpn-led-theme')) return;
 	document.head.appendChild(E('style', { 'id': 'vpn-led-theme' }, [
 		'@keyframes lpBlink { 0%, 100% { opacity: 1; filter: drop-shadow(0 0 8px var(--led-hex)); } 50% { opacity: 0.14; filter: drop-shadow(0 0 1px var(--led-hex)); } }',
 		'@keyframes lpGlow { 0%, 100% { opacity: 0.92; filter: drop-shadow(0 0 6px var(--led-hex)); } 50% { opacity: 1; filter: drop-shadow(0 0 14px var(--led-hex)); } }',
+		'.lp-wrap, .lp-wrap button, .lp-wrap input, .lp-wrap select, .lp-toast { font-family: "Vazirmatn", "IRANSansX", "Segoe UI", Tahoma, system-ui, -apple-system, sans-serif !important; -webkit-font-smoothing: antialiased; }',
+		'.lp-ping-big, .lp-mval, .lp-spark-top { font-variant-numeric: tabular-nums; }',
 		'.lp-wrap { max-width: 820px; margin: 0 auto; --led-hex: #22c55e; --led-ambient: #22c55e44; }',
 		'.lp-wrap > h2, .lp-wrap > .cbi-map-descr { display: none !important; }',
 		'.lp-hero, .lp-card { position: relative; overflow: hidden; border-radius: 20px; padding: 16px 18px; margin-bottom: 14px; color: #f8fafc; background: radial-gradient(circle at 20% 20%, var(--led-ambient), transparent 58%), linear-gradient(145deg, #0f172a 0%, #1e293b 100%); box-shadow: 0 12px 28px rgba(15,23,42,0.22); border: 1px solid rgba(255,255,255,0.08); }',
@@ -985,8 +1023,29 @@ function injectTheme() {
 		'#cbi-led-ping-rule .lp-rule-fields { display: grid; grid-template-columns: 1fr; gap: 12px; }',
 		'@media (min-width: 640px) { #cbi-led-ping-rule .lp-rule-fields { grid-template-columns: 1fr 1fr; gap: 14px; } }',
 		'.lp-wrap .cbi-section-create { margin-top: 8px !important; text-align: start !important; }',
-		'.lp-wrap .cbi-section-create .cbi-button { color: #ffffff !important; border: none !important; background: linear-gradient(135deg, #2563eb, #7c3aed) !important; border-radius: 11px !important; padding: 8px 16px !important; font-weight: 700 !important; font-size: 12.5px !important; }'
+		'.lp-wrap .cbi-section-create .cbi-button { color: #ffffff !important; border: none !important; background: linear-gradient(135deg, #2563eb, #7c3aed) !important; border-radius: 11px !important; padding: 8px 16px !important; font-weight: 700 !important; font-size: 12.5px !important; }',
+		'.lp-toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%) translateY(16px); z-index: 99999; max-width: calc(100vw - 28px); padding: 11px 16px; border-radius: 14px; background: rgba(127,29,29,0.96); color: #fef2f2; border: 1px solid rgba(248,113,113,0.55); box-shadow: 0 12px 30px rgba(0,0,0,0.45); font-size: 12.5px; font-weight: 700; line-height: 1.5; text-align: center; opacity: 0; pointer-events: none; transition: opacity 0.2s ease, transform 0.2s ease; }',
+		'.lp-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); pointer-events: auto; }'
 	].join('\n')));
+}
+
+var _toastEl = null;
+var _toastTimer = null;
+function showToast(msg) {
+	if (!_toastEl) {
+		_toastEl = E('div', {
+			'class': 'lp-toast',
+			'dir': LANG === 'fa' ? 'rtl' : 'ltr',
+			'click': function() { _toastEl.classList.remove('show'); }
+		}, '');
+		document.body.appendChild(_toastEl);
+	}
+	_toastEl.textContent = '⚠ ' + msg;
+	_toastEl.classList.add('show');
+	if (_toastTimer) clearTimeout(_toastTimer);
+	_toastTimer = setTimeout(function() {
+		if (_toastEl) _toastEl.classList.remove('show');
+	}, 3800);
 }
 
 function buildRouterSvgHtml(hex, isBlink, isOff) {
@@ -1325,13 +1384,77 @@ return view.extend({
 		o.default = '2';
 		o.rmempty = false;
 
+		var _rootNode = null;
+		function getColorSelects() {
+			if (!_rootNode) return [];
+			return Array.prototype.slice.call(_rootNode.querySelectorAll('select')).filter(function(sel) {
+				return sel.id && /\.(off_color|fail_color|high_color|color)$/.test(sel.id);
+			});
+		}
+
+		function getSelectLabel(sel) {
+			if (/\.off_color$/.test(sel.id)) return t('offColor');
+			if (/\.fail_color$/.test(sel.id)) return t('failColor');
+			if (/\.high_color$/.test(sel.id)) return t('highColor');
+			var card = sel.closest('.cbi-section-node');
+			if (card) {
+				var badge = card.querySelector('.lp-rule-badge');
+				if (badge && badge.textContent) return badge.textContent;
+			}
+			return t('colorLabel');
+		}
+
+		function findConflictSelect(targetSel, val) {
+			var sels = getColorSelects();
+			for (var i = 0; i < sels.length; i++) {
+				if (sels[i] !== targetSel && sels[i].value === val) {
+					return sels[i];
+				}
+			}
+			return null;
+		}
+
+		function firstUnusedColor(excludeSel) {
+			var used = {};
+			getColorSelects().forEach(function(sel) {
+				if (sel !== excludeSel && sel.value) used[sel.value] = true;
+			});
+			var keys = Object.keys(COLOR_META);
+			for (var i = 0; i < keys.length; i++) {
+				if (!used[keys[i]]) return keys[i];
+			}
+			return null;
+		}
+
+		function validateUniqueColor(section_id, value) {
+			if (!value || !_rootNode) return true;
+			var myId = 'widget.cbid.led-ping.' + section_id + '.' + this.option;
+			var sels = getColorSelects();
+			for (var i = 0; i < sels.length; i++) {
+				if (sels[i].id !== myId && sels[i].value === value) {
+					return t('dupColorMsg').replace('%1', colorName(value)).replace('%2', getSelectLabel(sels[i]));
+				}
+			}
+			return true;
+		}
+
 		o = s.option(form.ListValue, 'off_color', t('offColor'));
 		addColorChoices(o);
 		o.default = 'blue';
+		o.rmempty = false;
+		o.validate = validateUniqueColor;
 
 		o = s.option(form.ListValue, 'fail_color', t('failColor'));
 		addColorChoices(o);
 		o.default = 'blink_red';
+		o.rmempty = false;
+		o.validate = validateUniqueColor;
+
+		o = s.option(form.ListValue, 'high_color', t('highColor'));
+		addColorChoices(o);
+		o.default = 'orange';
+		o.rmempty = false;
+		o.validate = validateUniqueColor;
 
 		o = s.option(form.Flag, 'night_enabled', t('nightEnabled'));
 		o.default = '0';
@@ -1365,6 +1488,8 @@ return view.extend({
 		o = s2.option(form.ListValue, 'color', t('colorLabel'));
 		addColorChoices(o);
 		o.default = 'green';
+		o.rmempty = false;
+		o.validate = validateUniqueColor;
 
 		o = s2.option(form.Value, 'max_ms', t('maxMsLabel'));
 		o.datatype = 'uinteger';
@@ -1380,6 +1505,7 @@ return view.extend({
 		}, 5);
 
 		return m.render().then(function(node) {
+			_rootNode = node;
 			var isRtl = (LANG === 'fa');
 			node.setAttribute('dir', isRtl ? 'rtl' : 'ltr');
 			node.style.textAlign = isRtl ? 'right' : 'left';
@@ -1389,6 +1515,68 @@ return view.extend({
 			var initCol = COLOR_META[initColKey] || COLOR_META.blue;
 			node.style.setProperty('--led-hex', initCol.hex);
 			node.style.setProperty('--led-ambient', initCol.hex + '44');
+
+			var _syncingColors = false;
+			function syncColorSelects() {
+				if (_syncingColors) return;
+				_syncingColors = true;
+				try {
+					var sels = getColorSelects();
+					sels.forEach(function(sel) {
+						if (!sel.dataset.lpInit) {
+							if (findConflictSelect(sel, sel.value)) {
+								var freeCol = firstUnusedColor(sel);
+								if (freeCol) {
+									sel.value = freeCol;
+								}
+							}
+							sel.dataset.lpInit = '1';
+							sel.dataset.prevVal = sel.value;
+						}
+					});
+
+					sels.forEach(function(sel) {
+						var usedElsewhere = {};
+						sels.forEach(function(other) {
+							if (other !== sel && other.value) usedElsewhere[other.value] = true;
+						});
+						for (var i = 0; i < sel.options.length; i++) {
+							var opt = sel.options[i];
+							var base = colorName(opt.value);
+							var wantTxt = usedElsewhere[opt.value] ? (base + t('inUseTag')) : base;
+							if (opt.textContent !== wantTxt) {
+								opt.textContent = wantTxt;
+							}
+						}
+					});
+				} finally {
+					_syncingColors = false;
+				}
+			}
+
+			node.addEventListener('change', function(e) {
+				if (_syncingColors) return;
+				var sel = e.target;
+				if (!sel || sel.tagName !== 'SELECT' || !sel.id || !/\.(off_color|fail_color|high_color|color)$/.test(sel.id)) {
+					return;
+				}
+				var conflict = findConflictSelect(sel, sel.value);
+				if (conflict) {
+					var badCol = sel.value;
+					var prev = sel.dataset.prevVal;
+					if (!prev || findConflictSelect(sel, prev)) {
+						prev = firstUnusedColor(sel) || prev;
+					}
+					if (prev) sel.value = prev;
+					e.stopPropagation();
+					var msg = t('dupColorMsg').replace('%1', colorName(badCol)).replace('%2', getSelectLabel(conflict));
+					showToast(msg);
+					syncColorSelects();
+					return;
+				}
+				sel.dataset.prevVal = sel.value;
+				syncColorSelects();
+			}, true);
 
 			function layoutRuleCards() {
 				var ruleSec = node.querySelector('#cbi-led-ping-rule');
@@ -1441,6 +1629,8 @@ return view.extend({
 						}
 					});
 				});
+
+				syncColorSelects();
 			}
 
 			layoutRuleCards();
