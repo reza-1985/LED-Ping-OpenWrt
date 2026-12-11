@@ -50,6 +50,7 @@ if [ "${1:-}" = "uninstall" ]; then
           /usr/share/rpcd/acl.d/luci-app-led-ping.json \
           /www/luci-static/resources/view/led-ping/settings.js \
           /tmp/led-ping.status \
+          /tmp/led-ping.pid \
           /tmp/led-ping-preview.pid
     rmdir /www/luci-static/resources/view/led-ping 2>/dev/null || true
     cleanup_legacy_pol_led
@@ -155,6 +156,7 @@ cat << 'EOF' > /usr/bin/led-ping.sh
 # LED Ping (OpenWrt) — Lightweight real-ping RGB LED daemon
 
 STATUS_FILE="/tmp/led-ping.status"
+PID_FILE="/tmp/led-ping.pid"
 
 TEST_URL=$(uci -q get led-ping.main.test_url || echo "http://www.gstatic.com/generate_204")
 INTERVAL=$(uci -q get led-ping.main.interval || echo "30")
@@ -347,7 +349,15 @@ detect_active_vpn() {
         echo "Zirgozar"
         return 0
     fi
-    if pidof xray sing-box v2ray hysteria mihomo clash >/dev/null 2>&1; then
+    if pidof mihomo >/dev/null 2>&1; then
+        echo "Mihomo"
+        return 0
+    fi
+    if pidof clash >/dev/null 2>&1; then
+        echo "Clash"
+        return 0
+    fi
+    if pidof xray sing-box v2ray hysteria >/dev/null 2>&1; then
         echo "VPN"
         return 0
     fi
@@ -364,10 +374,31 @@ detect_proxy_url() {
         echo "http://127.0.0.1:24801"
         return 0
     fi
+    if port_listening 24800; then
+        echo "socks5h://127.0.0.1:24800"
+        return 0
+    fi
     for cfg in passwall passwall2; do
         p=$(uci -q get "${cfg}.@global[0].http_port" 2>/dev/null || true)
         if [ -n "$p" ] && [ "$p" -gt 0 ] 2>/dev/null && port_listening "$p"; then
             echo "http://127.0.0.1:${p}"
+            return 0
+        fi
+        sp=$(uci -q get "${cfg}.@global[0].socks_port" 2>/dev/null || true)
+        if [ -n "$sp" ] && [ "$sp" -gt 0 ] 2>/dev/null && port_listening "$sp"; then
+            echo "socks5h://127.0.0.1:${sp}"
+            return 0
+        fi
+    done
+    for hp in 7890 7893 10809; do
+        if port_listening "$hp"; then
+            echo "http://127.0.0.1:${hp}"
+            return 0
+        fi
+    done
+    for sp in 7891 10808; do
+        if port_listening "$sp"; then
+            echo "socks5h://127.0.0.1:${sp}"
             return 0
         fi
     done
@@ -402,10 +433,20 @@ measure_ping_ms() {
     else
         t1=$(awk '{ printf "%d\n", ($1 * 1000) }' /proc/uptime)
         if [ -n "$proxy_url" ]; then
-            if ! http_proxy="$proxy_url" wget -q -T "$TIMEOUT" -O /dev/null "$TEST_URL" 2>/dev/null; then
-                echo 9999
-                return
-            fi
+            case "$proxy_url" in
+                http://*|https://*)
+                    if ! http_proxy="$proxy_url" wget -q -T "$TIMEOUT" -O /dev/null "$TEST_URL" 2>/dev/null; then
+                        echo 9999
+                        return
+                    fi
+                    ;;
+                *)
+                    if ! wget -q -T "$TIMEOUT" -O /dev/null "$TEST_URL" 2>/dev/null; then
+                        echo 9999
+                        return
+                    fi
+                    ;;
+            esac
         else
             if ! wget -q -T "$TIMEOUT" -O /dev/null "$TEST_URL" 2>/dev/null; then
                 echo 9999
@@ -470,6 +511,11 @@ fi
 
 LAST_SIG=""
 HISTORY=""
+SLEEP_PID=""
+
+echo "$$" > "$PID_FILE"
+trap '[ -n "$SLEEP_PID" ] && kill "$SLEEP_PID" 2>/dev/null || true' USR1
+trap 'rm -f "$PID_FILE"; exit 0' INT TERM
 
 while true; do
     BR=$(current_brightness)
@@ -481,13 +527,31 @@ while true; do
         ms=0
     else
         ms=$(measure_ping_ms)
-        COLOR=$(pick_color_for_ping "$ms")
-        STATE="on_${COLOR}"
-        if [ -z "$HISTORY" ]; then
-            HISTORY="$ms"
+        # Anti-flicker: confirm disconnect/timeout with one quick retry after 2s
+        if [ "$ms" -le 0 ] 2>/dev/null || [ "$ms" -ge 9999 ] 2>/dev/null; then
+            sleep 2
+            VPN_RETRY=$(detect_active_vpn || true)
+            if [ "$VPN_RETRY" != "None" ]; then
+                ms=$(measure_ping_ms)
+                VPN_NAME="$VPN_RETRY"
+            else
+                VPN_NAME="None"
+            fi
+        fi
+
+        if [ "$VPN_NAME" = "None" ]; then
+            STATE="off_vpn"
+            COLOR="$OFF_COLOR"
+            ms=0
         else
-            HISTORY="${HISTORY},${ms}"
-            HISTORY=$(echo "$HISTORY" | awk -F',' '{ s = (NF > 10 ? NF - 9 : 1); out = ""; for (i = s; i <= NF; i++) out = (out == "" ? $i : out "," $i); print out }')
+            COLOR=$(pick_color_for_ping "$ms")
+            STATE="on_${COLOR}"
+            if [ -z "$HISTORY" ]; then
+                HISTORY="$ms"
+            else
+                HISTORY="${HISTORY},${ms}"
+                HISTORY=$(echo "$HISTORY" | awk -F',' '{ s = (NF > 10 ? NF - 9 : 1); out = ""; for (i = s; i <= NF; i++) out = (out == "" ? $i : out "," $i); print out }')
+            fi
         fi
     fi
 
@@ -500,14 +564,28 @@ while true; do
         LAST_SIG="$SIG"
     fi
 
-    sleep "$INTERVAL"
+    sleep "$INTERVAL" &
+    SLEEP_PID=$!
+    wait "$SLEEP_PID" 2>/dev/null || true
+    SLEEP_PID=""
 done
 EOF
 chmod +x /usr/bin/led-ping.sh
 
-# 3. Create instant LED color preview helper (cancels prior timer & respects Night Mode on restore)
+# 3. Create instant LED color preview & immediate ping-check helper
 cat << 'EOF' > /usr/bin/led-ping-preview.sh
 #!/bin/sh
+if [ "${1:-}" = "--now" ]; then
+    dpid=$(cat /tmp/led-ping.pid 2>/dev/null || true)
+    if [ -n "$dpid" ] && kill -0 "$dpid" 2>/dev/null; then
+        kill -USR1 "$dpid" 2>/dev/null || true
+        echo "ok"
+    else
+        echo "not_running"
+    fi
+    exit 0
+fi
+
 PID_FILE="/tmp/led-ping-preview.pid"
 col="${1:-green}"
 br="${2:-$(uci -q get led-ping.main.brightness || echo 90)}"
@@ -546,6 +624,8 @@ port_listening() {
 PROXY_URL=""
 if port_listening 24801; then
     PROXY_URL="http://127.0.0.1:24801"
+elif port_listening 24800; then
+    PROXY_URL="socks5h://127.0.0.1:24800"
 else
     for cfg in passwall passwall2; do
         p=$(uci -q get "${cfg}.@global[0].http_port" 2>/dev/null || true)
@@ -553,7 +633,28 @@ else
             PROXY_URL="http://127.0.0.1:${p}"
             break
         fi
+        sp=$(uci -q get "${cfg}.@global[0].socks_port" 2>/dev/null || true)
+        if [ -n "$sp" ] && [ "$sp" -gt 0 ] 2>/dev/null && port_listening "$sp"; then
+            PROXY_URL="socks5h://127.0.0.1:${sp}"
+            break
+        fi
     done
+    if [ -z "$PROXY_URL" ]; then
+        for hp in 7890 7893 10809; do
+            if port_listening "$hp"; then
+                PROXY_URL="http://127.0.0.1:${hp}"
+                break
+            fi
+        done
+    fi
+    if [ -z "$PROXY_URL" ]; then
+        for sp in 7891 10808; do
+            if port_listening "$sp"; then
+                PROXY_URL="socks5h://127.0.0.1:${sp}"
+                break
+            fi
+        done
+    fi
 fi
 
 fetch_url() {
@@ -565,9 +666,11 @@ fetch_url() {
         fi
         curl -fsSL --max-time 12 "$url" -o "$out" 2>/dev/null && return 0
     fi
-    if [ -n "$PROXY_URL" ]; then
-        http_proxy="$PROXY_URL" https_proxy="$PROXY_URL" wget -q -T 12 -O "$out" "$url" 2>/dev/null && return 0
-    fi
+    case "$PROXY_URL" in
+        http://*|https://*)
+            http_proxy="$PROXY_URL" https_proxy="$PROXY_URL" wget -q -T 12 -O "$out" "$url" 2>/dev/null && return 0
+            ;;
+    esac
     wget -q -T 12 -O "$out" "$url" 2>/dev/null
 }
 
@@ -638,6 +741,8 @@ port_listening() {
 PROXY_ARG=""
 if port_listening 24801; then
     PROXY_ARG="-x http://127.0.0.1:24801"
+elif port_listening 24800; then
+    PROXY_ARG="-x socks5h://127.0.0.1:24800"
 else
     for cfg in passwall passwall2; do
         p=$(uci -q get "${cfg}.@global[0].http_port" 2>/dev/null || true)
@@ -645,7 +750,28 @@ else
             PROXY_ARG="-x http://127.0.0.1:${p}"
             break
         fi
+        sp=$(uci -q get "${cfg}.@global[0].socks_port" 2>/dev/null || true)
+        if [ -n "$sp" ] && [ "$sp" -gt 0 ] 2>/dev/null && port_listening "$sp"; then
+            PROXY_ARG="-x socks5h://127.0.0.1:${sp}"
+            break
+        fi
     done
+    if [ -z "$PROXY_ARG" ]; then
+        for hp in 7890 7893 10809; do
+            if port_listening "$hp"; then
+                PROXY_ARG="-x http://127.0.0.1:${hp}"
+                break
+            fi
+        done
+    fi
+    if [ -z "$PROXY_ARG" ]; then
+        for sp in 7891 10808; do
+            if port_listening "$sp"; then
+                PROXY_ARG="-x socks5h://127.0.0.1:${sp}"
+                break
+            fi
+        done
+    fi
 fi
 
 if ! command -v curl >/dev/null 2>&1; then
@@ -802,6 +928,7 @@ var I18N = {
 		timeoutTitle: 'قطعی یا عدم پاسخ',
 		timeoutSub: 'پاسخی از تونل دریافت نشد',
 		historyLabel: 'نمودار ۱۰ تست آخر پینگ',
+		checkNowTitle: 'تست پینگ همین الان',
 		langSwitch: 'EN',
 		updCheck: 'بررسی آپدیت',
 		updChecking: 'در حال بررسی...',
@@ -861,6 +988,7 @@ var I18N = {
 		timeoutTitle: 'Disconnected / Timeout',
 		timeoutSub: 'No response from VPN tunnel',
 		historyLabel: 'Last 10 Ping Checks',
+		checkNowTitle: 'Check ping now',
 		langSwitch: 'فا',
 		updCheck: 'Update',
 		updChecking: 'Checking...',
@@ -968,6 +1096,11 @@ function injectTheme() {
 		'.lp-stat-col { flex: 1; min-width: 0; }',
 		'.lp-ping-big { font-size: 28px; font-weight: 800; line-height: 1.1; color: #ffffff; direction: ltr; display: inline-block; }',
 		'.lp-ping-unit { font-size: 13px; font-weight: 600; color: #94a3b8; margin-inline-start: 4px; }',
+		'.lp-ping-row { display: inline-flex; align-items: center; gap: 8px; }',
+		'.lp-now-btn { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.08); color: #cbd5e1; font-size: 13px; cursor: pointer; padding: 0; line-height: 1; transition: transform 0.25s, background 0.15s; }',
+		'.lp-now-btn:hover { background: rgba(255,255,255,0.16); color: #ffffff; }',
+		'.lp-now-btn.spin { animation: lpSpin 0.7s linear infinite; pointer-events: none; opacity: 0.7; }',
+		'@keyframes lpSpin { to { transform: rotate(360deg); } }',
 		'.lp-status-txt { font-size: 13px; font-weight: 700; color: var(--led-hex); margin-top: 4px; }',
 		'.lp-status-sub { font-size: 11.5px; color: #94a3b8; margin-top: 2px; }',
 		'.lp-spark-wrap { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.07); border-radius: 12px; padding: 8px 12px; }',
@@ -1138,6 +1271,25 @@ function createHeroCard(initialRaw) {
 
 	var pingBigEl = E('span', { 'class': 'lp-ping-big' }, '---');
 	var pingUnitEl = E('span', { 'class': 'lp-ping-unit' }, '');
+	var nowBtn = E('button', {
+		'type': 'button',
+		'class': 'lp-now-btn',
+		'title': t('checkNowTitle'),
+		'click': function() {
+			if (nowBtn.classList.contains('spin')) return;
+			nowBtn.classList.add('spin');
+			fs.exec('/usr/bin/led-ping-preview.sh', ['--now']).then(function() {
+				setTimeout(function() {
+					fs.read('/tmp/led-ping.status').catch(function() { return ''; }).then(function(raw) {
+						update(raw);
+						nowBtn.classList.remove('spin');
+					});
+				}, 1400);
+			}).catch(function() {
+				nowBtn.classList.remove('spin');
+			});
+		}
+	}, '↻');
 	var statusTxtEl = E('div', { 'class': 'lp-status-txt' }, t('checking'));
 	var statusSubEl = E('div', { 'class': 'lp-status-sub' }, t('connecting'));
 	var puckBox = E('div', { 'class': 'lp-puck-box' });
@@ -1164,7 +1316,10 @@ function createHeroCard(initialRaw) {
 		]),
 		E('div', { 'class': 'lp-hero-body' }, [
 			E('div', { 'class': 'lp-stat-col' }, [
-				E('div', {}, [ pingBigEl, pingUnitEl ]),
+				E('div', { 'class': 'lp-ping-row' }, [
+					E('span', {}, [ pingBigEl, pingUnitEl ]),
+					nowBtn
+				]),
 				statusTxtEl,
 				statusSubEl
 			]),
@@ -1230,7 +1385,15 @@ function createHeroCard(initialRaw) {
 			var cfg = getConfiguredRules();
 			var vals = histStr.split(',').map(function(v) { return parseInt(v, 10) || 0; });
 			var maxV = Math.max.apply(null, vals.map(function(v) { return v >= 9999 ? 1000 : v; }).concat([300]));
-			sparkMaxEl.textContent = 'max ' + maxV + ' ms';
+			var okVals = vals.filter(function(v) { return v > 0 && v < 9999; });
+			var uptimePct = vals.length ? Math.round((okVals.length / vals.length) * 100) : 0;
+			if (okVals.length) {
+				var sumV = okVals.reduce(function(a, b) { return a + b; }, 0);
+				var avgV = Math.round(sumV / okVals.length);
+				sparkMaxEl.textContent = 'avg ' + avgV + ' ms · max ' + maxV + ' ms · ' + uptimePct + '%';
+			} else {
+				sparkMaxEl.textContent = '0% · Timeout';
+			}
 			sparkBarsEl.innerHTML = '';
 			vals.forEach(function(v) {
 				var norm = v >= 9999 ? maxV : v;

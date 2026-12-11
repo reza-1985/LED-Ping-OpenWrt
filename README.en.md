@@ -6,9 +6,9 @@ A super-lightweight OpenWrt background service and modern bilingual LuCI dashboa
 
 ## Features
 
-- **Universal VPN Auto-Detection:** Works out of the box with Pol, Passwall / Passwall2, Zirgozar, Xray, sing-box, V2Ray, Hysteria, Mihomo, Clash, WireGuard, and OpenVPN — displaying the active service badge right in LuCI.
-- **Lightweight Responsive LuCI UI (FA / EN):** Live status hero card with a synchronized blinking LED orb, a 10-check mini ping sparkline bar chart matched to your custom color rules, instant Persian (RTL) / English (LTR) toggle, and mobile-first styling tested on Aurora, Bootstrap, and Argon themes (< 30 KB total, zero external assets).
-- **Custom Ping Color Rules (Up to 5 Rows):** Pick from 13 solid and blinking colors with custom millisecond ceilings, plus an instant **Preview LED** button to test any color on the physical router for 4 seconds.
+- **Universal VPN & Proxy Auto-Detection:** Works out of the box with Pol (HTTP & SOCKS5), Passwall / Passwall2, Mihomo, Clash, Zirgozar, Xray, sing-box, V2Ray, Hysteria, WireGuard, and OpenVPN — displaying the active service badge right in LuCI.
+- **Lightweight Responsive LuCI UI (FA / EN):** Live status hero card with `Vazirmatn` typography, instant ping refresh button, synchronized blinking LED orb, a 10-check mini ping sparkline bar chart with live `avg`, `max`, and uptime `%` matched to your custom color rules, instant Persian (RTL) / English (LTR) toggle, and mobile-first styling tested on Aurora, Bootstrap, and Argon themes.
+- **Smart Unique Ping Color Rules (Up to 5 Rows):** Pick from 13 solid and blinking colors with automatic duplicate-color prevention, separate **Disconnected/Timeout** (with anti-flicker instant retry) vs. **Above Max Ping** colors, plus an instant **Preview LED** button to test any color on the physical router for 4 seconds.
 - **Night Mode Schedule:** Automatically dim or turn off the router LED between your chosen start and end hours.
 - **On-Demand VPN Speed Test:** Measure real Ping, Download, and Upload through your active tunnel only when clicked.
 - **Sysupgrade Safe:** Registers all files in `/etc/sysupgrade.conf` to survive OpenWrt firmware upgrades when keeping settings.
